@@ -41,6 +41,7 @@ export function ObservationCard({ observation, personId }) {
 export function ObservationDetails({ observation }) {
   const tags = observationTags(observation);
   const notes = observation.rocks?.notes;
+  const mineralNotes = observation.minerals?.notes;
   const measures = orientationMeasures(observation.orientation);
 
   let location = null;
@@ -52,7 +53,13 @@ export function ObservationDetails({ observation }) {
     });
   }
 
-  if (tags.length === 0 && !notes && measures.length === 0 && location == null) {
+  if (
+    tags.length === 0 &&
+    !notes &&
+    !mineralNotes &&
+    measures.length === 0 &&
+    location == null
+  ) {
     return null;
   }
 
@@ -63,6 +70,7 @@ export function ObservationDetails({ observation }) {
       onClickItem: openMacrostratPage,
     }),
     h.if(Boolean(notes))("p.observation-notes", notes),
+    h.if(Boolean(mineralNotes))("p.observation-notes", mineralNotes),
     h.if(location != null)("div.observation-location", location),
   ]);
 }
@@ -74,6 +82,7 @@ export function hasObservationContent(observation): boolean {
     observation.lat != null ||
     observationTags(observation).length > 0 ||
     Boolean(observation.rocks?.notes) ||
+    Boolean(observation.minerals?.notes) ||
     orientationMeasures(observation.orientation).length > 0
   );
 }
@@ -134,8 +143,11 @@ function observationTags(observation) {
       unit_id: rocks.map_unit.unit_id,
     });
   }
-  const feature = observation.orientation?.feature?.name;
   // `LithologyList` needs an id to render an item; -1 links nowhere
+  for (const mineral of observation.minerals?.minerals ?? []) {
+    if (mineral?.mineral) tags.push({ name: mineral.mineral, int_id: -1 });
+  }
+  const feature = observation.orientation?.feature?.name;
   if (feature) tags.push({ name: feature, int_id: -1 });
 
   return tags;

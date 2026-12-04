@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A checkin's observations show their minerals and mineral notes. An
+  observation that records only minerals is no longer hidden.
 - **An organization has a page** (`/orgs/:id`, by id or slug), opened by
   clicking its card in the directory: its details and summary numbers, its
   roster, a link to its checkins, and a **Join** button. Joining files a
