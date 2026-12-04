@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.5.0 (2026-12-04)
 
 - Outside development, the account menu is hidden, and the footer and
   homepage don't link to Heatmap or Login, since those pages are
