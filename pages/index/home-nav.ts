@@ -1,5 +1,6 @@
 import { AnchorButton } from "@blueprintjs/core";
 import { RockdSiteIcon } from "~/components";
+import { isDevelopmentEnvironment } from "~/settings";
 import h from "./main.module.sass";
 
 /** The homepage's header: the Rockd icon, and the ways into the site as
@@ -10,7 +11,12 @@ export function HomeNav() {
     h("nav.home-nav-links", [
       h(NavLink, { href: "/explore", icon: "geosearch" }, "Explore the data"),
       h(NavLink, { href: "/trips", icon: "route" }, "Trips"),
-      h(NavLink, { href: "/login", icon: "log-in" }, "Login"),
+      // /login is served on the development deployment only
+      h.if(isDevelopmentEnvironment())(
+        NavLink,
+        { href: "/login", icon: "log-in" },
+        "Login"
+      ),
     ]),
   ]);
 }

@@ -1,5 +1,6 @@
 import { AnchorButton } from "@blueprintjs/core";
 import { isValidElement, ReactNode } from "react";
+import { isDevelopmentEnvironment } from "~/settings";
 import { ThemeButton } from "./theme-button";
 import h from "./footer.module.sass";
 
@@ -51,6 +52,12 @@ export function Footer({ className }: { className?: string }) {
     },
   ];
 
+  // /heatmap is served on the development deployment only
+  let exploreItems = exploreNavItems;
+  if (!isDevelopmentEnvironment()) {
+    exploreItems = exploreNavItems.filter((item) => item.href !== "/heatmap");
+  }
+
   const actions = [
     h(ThemeButton, { key: "theme", className: "nav-link-button" }),
     { href: repoURL + "/issues", text: "Report an issue", icon: "bug" },
@@ -60,7 +67,7 @@ export function Footer({ className }: { className?: string }) {
   return h("footer.footer", { className }, [
     h("div.footer-inner", [
       h(HomepageLink),
-      h(NavLinkList, { items: exploreNavItems, title: "Explore" }),
+      h(NavLinkList, { items: exploreItems, title: "Explore" }),
       h(NavLinkList, { items: aboutNavItems, title: "About" }),
       h(NavLinkList, { items: externalLinks, title: "Links" }),
       h(NavLinkList, { items: actions, title: "Actions" }),

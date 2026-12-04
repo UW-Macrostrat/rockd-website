@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Outside development, the account menu is hidden, and the footer and
+  homepage don't link to Heatmap or Login, since those pages are
+  development-only.
 - A checkin's observations show their minerals and mineral notes. An
   observation that records only minerals is no longer hidden.
 - **An organization has a page** (`/orgs/:id`, by id or slug), opened by

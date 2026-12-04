@@ -42,6 +42,10 @@ export function UserPersona({
 }: UserPersonaProps) {
   const { checked, auth } = useStoredRockdAuth();
 
+  // Accounts are served on the development deployment only for now: sign-in
+  // and most of the pages this menu leads to are behind the production guard
+  if (!isDevelopmentEnvironment()) return null;
+
   let icon: "user" | "blocked-person" = "blocked-person";
   let text: string | null = "Sign in";
   let title = "Not signed in";
