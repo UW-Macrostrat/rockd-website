@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- In the checkin editor, an observation's stored photo can be removed
+  (**Remove**, undoable until saved). Saving sends `"photo": null` for that
+  observation, which deletes the photo and keeps the observation's data. A
+  checkin's own photo still can only be replaced. **Needs the matching Rockd
+  API deploy** — an older API ignores the removal and keeps the photo.
+
 ## 2.5.0 (2026-12-04)
 
 - Outside development, the account menu is hidden, and the footer and

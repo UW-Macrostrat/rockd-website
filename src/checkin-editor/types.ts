@@ -16,13 +16,22 @@ export interface LngLat {
 }
 
 /** A photo on a checkin or observation: one already on the server (its photo
- * id, as `/protected/checkins` reports it), or a file chosen in the browser
- * and not yet uploaded. */
-export type PhotoRef = RemotePhoto | LocalPhoto;
+ * id, as `/protected/checkins` reports it), a file chosen in the browser and
+ * not yet uploaded, or an observation's stored photo marked for removal. */
+export type PhotoRef = RemotePhoto | LocalPhoto | RemovedPhoto;
 
 export interface RemotePhoto {
   kind: "remote";
   /** The server's photo id, served by `/protected/image/…` */
+  id: number;
+}
+
+/** An observation's stored photo, to be removed when the checkin is saved.
+ * Kept (rather than `null`) so only an explicit removal is sent, and so it can
+ * be undone. */
+export interface RemovedPhoto {
+  kind: "removed";
+  /** The stored photo's id */
   id: number;
 }
 

@@ -10,7 +10,9 @@
  * - `obs_id` / `checkin_id` are strings (the route strips `obs|` / `chk|`);
  * - a photo is the local file name for a new one, and absent otherwise. The
  *   route only touches `photo` when the value ends in `.jpg`, so an existing
- *   photo is kept by saying nothing about it.
+ *   photo is kept by saying nothing about it. An observation's stored photo
+ *   marked for removal is sent as `null`, which deletes it; a checkin's own
+ *   photo can't be removed.
  */
 import type { CheckinDraft, ObservationDraft, PhotoRef } from "./types";
 
@@ -36,7 +38,7 @@ export interface ObservationPayload {
   new_obs_id?: string;
   lng?: number;
   lat?: number;
-  photo?: string;
+  photo?: string | null;
   rocks: Record<string, unknown>;
   minerals: Record<string, unknown>;
   orientation: Record<string, unknown>;
@@ -113,6 +115,7 @@ export function buildObservationPayload(
   }
   const photo = photoName(obs.photo);
   if (photo != null) payload.photo = photo;
+  if (obs.photo?.kind === "removed" && obs.obs_id != null) payload.photo = null;
   return payload;
 }
 

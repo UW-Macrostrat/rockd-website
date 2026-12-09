@@ -1,8 +1,9 @@
 /**
  * A checkin's or observation's photo: the current one (on the server, or a
- * file just chosen) with a file chooser to replace it. The route has no way
- * to *remove* a stored photo — only to replace it — so a photo already on
- * Rockd can't be cleared here, and the field says so.
+ * file just chosen) with a file chooser to replace it. An observation's stored
+ * photo can also be removed (`removable`), which takes effect on save and can
+ * be undone until then; a checkin's own photo can only be replaced, and the
+ * field says so.
  *
  * Choosing a file reads its EXIF; the parent decides whether to offer the
  * photo's position and date for the checkin (`onExif`).
@@ -31,6 +32,8 @@ export interface PhotoFieldProps {
   personId: number | null;
   onExif?: (exif: PhotoExif | null, photo: LocalPhoto) => void;
   label?: string;
+  /** Whether a stored photo can be removed (observations' photos only) */
+  removable?: boolean;
 }
 
 export function PhotoField({
@@ -40,6 +43,7 @@ export function PhotoField({
   personId,
   onExif,
   label = "Photo",
+  removable = false,
 }: PhotoFieldProps) {
   const [error, setError] = useState<string | null>(null);
 
@@ -60,7 +64,9 @@ export function PhotoField({
   }
 
   let text = "Choose a photo…";
-  if (photo != null) text = "Replace photo…";
+  if (photo?.kind === "remote" || photo?.kind === "local") {
+    text = "Replace photo…";
+  }
 
   let discard = null;
   if (photo?.kind === "local") {
@@ -76,9 +82,39 @@ export function PhotoField({
     );
   }
 
+  let remove = null;
+  if (removable && photo?.kind === "remote") {
+    remove = h(
+      Button,
+      {
+        minimal: true,
+        small: true,
+        icon: "trash",
+        intent: "danger",
+        onClick: () => onChange({ kind: "removed", id: photo.id }),
+      },
+      "Remove"
+    );
+  }
+  if (photo?.kind === "removed") {
+    remove = h(
+      Button,
+      {
+        minimal: true,
+        small: true,
+        icon: "undo",
+        onClick: () => onChange({ kind: "remote", id: photo.id }),
+      },
+      "Undo"
+    );
+  }
+
   let note = null;
-  if (photo?.kind === "remote") {
+  if (photo?.kind === "remote" && !removable) {
     note = h("span.field-note", "A stored photo can be replaced, not removed.");
+  }
+  if (photo?.kind === "removed") {
+    note = h("span.field-note", "The photo will be deleted when you save.");
   }
 
   return h("div.photo-field", [
@@ -93,6 +129,7 @@ export function PhotoField({
         small: true,
       }),
       discard,
+      remove,
     ]),
     note,
     h.if(error != null)("span.field-error", error),
@@ -108,6 +145,9 @@ function PhotoPreview({
 }) {
   if (photo == null) {
     return h("div.photo-preview.empty", "No photo");
+  }
+  if (photo.kind === "removed") {
+    return h("div.photo-preview.empty", "Photo removed");
   }
   if (photo.kind === "local") {
     return h("img.photo-preview", {

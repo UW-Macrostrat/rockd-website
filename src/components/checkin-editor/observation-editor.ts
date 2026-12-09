@@ -276,6 +276,7 @@ export function ObservationEditor({
         photo: value.photo,
         original: originalPhoto,
         personId,
+        removable: true,
         onChange: (photo) => onChange({ photo }),
       }),
       h(ObservationLocation, {
