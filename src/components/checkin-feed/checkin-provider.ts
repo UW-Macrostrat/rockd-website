@@ -88,6 +88,8 @@ export interface Checkin {
   observations?: unknown[];
   /** Set once the checkin has been sent to StraboSpot */
   spot_id?: number | null;
+  /** Where it was created: "Rockd", or "Strabospot" when StraboSpot sent it */
+  origin?: string | null;
   /** When it was last edited (or its spot_id saved), as the API reports it */
   updated?: string | null;
   /** The organization this checkin was shared with. Both null when it was

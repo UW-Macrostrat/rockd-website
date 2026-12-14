@@ -46,7 +46,6 @@ const strabospotSyncButtonStyles = {
     border: `1px solid ${ROCKD_GREEN.dark}`,
     boxShadow:
       "inset 0 2px 4px rgba(16,53,29,0.2), inset 0 -1px 0 rgba(255,255,255,0.35), 0 1px 0 rgba(255,255,255,0.2)",
-    transform: "translateY(1px)",
   },
   unsynced: {
     ...strabospotSyncButtonBaseStyle,

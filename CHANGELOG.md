@@ -7,6 +7,11 @@
   observation, which deletes the photo and keeps the observation's data. A
   checkin's own photo still can only be replaced. **Needs the matching Rockd
   API deploy** — an older API ignores the removal and keeps the photo.
+- On the StraboSpot page, a checkin created in StraboSpot (`origin` =
+  `Strabospot`) shows StraboSpot's logo in place of the green ✓, at the same
+  size, whether or not StraboSpot is linked. The amber ! for a checkin that
+  needs resyncing still takes precedence. **Needs the Rockd API deploy that
+  returns `origin`** — until then every card shows the ✓ as before.
 
 ## 2.5.0 (2026-12-04)
 

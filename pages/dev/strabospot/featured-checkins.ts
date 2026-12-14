@@ -71,6 +71,17 @@ const sentBadgeStyle = {
     "inset 0 2px 4px rgba(16,53,29,0.2), inset 0 -1px 0 rgba(255,255,255,0.35), 0 1px 4px rgba(0,0,0,0.2)",
 };
 
+// Created in StraboSpot: its logo, a touch smaller than the sent badge
+const strabospotOriginBadgeStyle = {
+  flex: "0 0 auto",
+  width: "17px",
+  height: "17px",
+  borderRadius: "999px",
+  objectFit: "cover" as const,
+  display: "block",
+  boxShadow: "0 1px 4px rgba(0,0,0,0.2)",
+};
+
 const sentBadgeCheckStyle = {
   color: ROCKD_GREEN.ink,
   fontSize: "11px",
@@ -470,8 +481,9 @@ function StrabospotCheckinContent({ data }: { data: Checkin }) {
     };
   }
 
-  // Sits after the star rating in the card's header row: ✓ once sent, or an
-  // amber ! when it needs resyncing
+  // Sits after the star rating in the card's header row: an amber ! when it
+  // needs resyncing, StraboSpot's logo when it was created there, or ✓ once
+  // sent
   let badge = null;
   if (selection.isSynced && flagTitle != null) {
     badge = h(
@@ -479,6 +491,13 @@ function StrabospotCheckinContent({ data }: { data: Checkin }) {
       { style: photoFailedBadgeStyle, title: flagTitle },
       h("span", { style: photoFailedBadgeMarkStyle }, "!")
     );
+  } else if (data.origin === "Strabospot") {
+    badge = h("img", {
+      src: STRABOSPOT_LOGO_URL,
+      alt: "StraboSpot",
+      title: "Created in StraboSpot",
+      style: strabospotOriginBadgeStyle,
+    });
   } else if (selection.isSynced && sent) {
     badge = h(
       "div",
