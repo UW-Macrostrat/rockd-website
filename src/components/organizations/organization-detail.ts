@@ -67,6 +67,7 @@ export interface OrganizationPageProps {
 export function OrganizationPage({ id }: OrganizationPageProps) {
   const { auth } = useStoredRockdAuth();
   const token = auth?.token ?? auth?.person?.token ?? null;
+  const viewerId = auth?.person?.person_id ?? null;
   const [refreshKey, setRefreshKey] = useState(0);
   const { organization, members, error, loading } = useOrganization(
     id,
@@ -118,7 +119,7 @@ export function OrganizationPage({ id }: OrganizationPageProps) {
     h(OrganizationHeader, { organization }),
     h(MembershipPanel, { organization, token, onChange: reload }),
     h(OrganizationFacts, { organization }),
-    h(Roster, { organization, members, token, onChange: reload }),
+    h(Roster, { organization, members, token, viewerId, onChange: reload }),
   ]);
 }
 
@@ -173,6 +174,7 @@ function MembershipPanel({
 }: MembershipPanelProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmingLeave, setConfirmingLeave] = useState(false);
   const { role } = organization;
 
   async function run(action: () => Promise<unknown>) {
@@ -242,6 +244,9 @@ function MembershipPanel({
         "Admin"
       );
     }
+    // Leaving takes your checkins out of the org with you, so it asks first.
+    // Withdrawing a request above doesn't: a pending request has no checkins
+    // attached to it.
     body = h("div.membership-row", [
       roleTag,
       h(
@@ -249,9 +254,35 @@ function MembershipPanel({
         {
           minimal: true,
           loading: busy,
-          onClick: () => run(() => leaveOrganization(organization.id, token)),
+          onClick: () => setConfirmingLeave(true),
         },
         "Leave"
+      ),
+      h(
+        Alert,
+        {
+          isOpen: confirmingLeave,
+          intent: "danger",
+          icon: "log-out",
+          confirmButtonText: `Leave ${organization.name}`,
+          cancelButtonText: "Cancel",
+          loading: busy,
+          onCancel: () => setConfirmingLeave(false),
+          onConfirm: () =>
+            run(() => leaveOrganization(organization.id, token)).then(() =>
+              setConfirmingLeave(false)
+            ),
+        },
+        [
+          h("p", `Leave ${organization.name}?`),
+          h(
+            "p",
+            "Any checkins you've shared with this organization stop being " +
+              "shared. The checkins themselves stay in your account with " +
+              "their own privacy setting, and you can share them with " +
+              "another organization later."
+          ),
+        ]
       ),
     ]);
   }
@@ -347,13 +378,22 @@ interface RosterProps {
   organization: OrganizationDetail;
   members: OrganizationMember[];
   token: string | null;
+  /** The signed-in viewer, so an admin isn't offered Remove on their own row
+   * — leaving is the Leave button up in the membership panel. */
+  viewerId: number | null;
   onChange(): void;
 }
 
 /** The people in the organization, with the pending requests above them when
  * the viewer is an admin — the API only returns those rows to an admin, so for
  * anyone else the section simply isn't there. */
-function Roster({ organization, members, token, onChange }: RosterProps) {
+function Roster({
+  organization,
+  members,
+  token,
+  viewerId,
+  onChange,
+}: RosterProps) {
   const isAdmin = organization.role === "admin";
   const pending = members.filter((m) => m.role === "requested");
   const joined = members.filter((m) => m.role !== "requested");
@@ -382,11 +422,14 @@ function Roster({ organization, members, token, onChange }: RosterProps) {
     roster = h(
       "ul.member-list",
       joined.map((member) =>
-        h("li.member-row", { key: member.person_id }, [
-          h(Icon, { icon: "person", size: 14, "aria-hidden": true }),
-          h("span.member-name", displayName(member)),
-          h(Tag, { minimal: true }, member.role),
-        ])
+        h(MemberRow, {
+          key: member.person_id,
+          member,
+          organizationId: organization.id,
+          token,
+          canRemove: isAdmin && member.person_id !== viewerId,
+          onChange,
+        })
       )
     );
   }
@@ -401,6 +444,90 @@ function Roster({ organization, members, token, onChange }: RosterProps) {
         "Some members keep their Rockd profile private and aren't listed."
       ),
     ]),
+  ]);
+}
+
+interface MemberRowProps {
+  member: OrganizationMember;
+  organizationId: number;
+  token: string | null;
+  /** True for an admin looking at someone else's row. */
+  canRemove: boolean;
+  onChange(): void;
+}
+
+/** One person in the roster. An admin gets a Remove control, which confirms
+ * first because removing someone also unshares that person's checkins from
+ * the organization. */
+function MemberRow({
+  member,
+  organizationId,
+  token,
+  canRemove,
+  onChange,
+}: MemberRowProps) {
+  const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function remove() {
+    setBusy(true);
+    setError(null);
+    try {
+      await removeMember(organizationId, member.person_id, token!);
+      onChange();
+    } catch (caught) {
+      let message = "Something went wrong. Please try again.";
+      if (caught instanceof OrganizationAPIError) message = caught.message;
+      setError(message);
+    }
+    setBusy(false);
+    setConfirming(false);
+  }
+
+  let control = null;
+  if (canRemove) {
+    control = h("span.member-actions", [
+      h(Button, {
+        small: true,
+        minimal: true,
+        icon: "cross",
+        disabled: busy,
+        title: `Remove ${displayName(member)}`,
+        "aria-label": `Remove ${displayName(member)}`,
+        onClick: () => setConfirming(true),
+      }),
+      h(
+        Alert,
+        {
+          isOpen: confirming,
+          intent: "danger",
+          icon: "cross",
+          confirmButtonText: "Remove",
+          cancelButtonText: "Cancel",
+          loading: busy,
+          onCancel: () => setConfirming(false),
+          onConfirm: remove,
+        },
+        [
+          h("p", `Remove ${displayName(member)} from this organization?`),
+          h(
+            "p",
+            "Any checkins they've shared here stop being shared. The " +
+              "checkins themselves stay in their account with their own " +
+              "privacy setting."
+          ),
+        ]
+      ),
+    ]);
+  }
+
+  return h("li.member-row", [
+    h(Icon, { icon: "person", size: 14, "aria-hidden": true }),
+    h("span.member-name", displayName(member)),
+    h(Tag, { minimal: true }, member.role),
+    control,
+    h.if(error != null)("span.field-error", error),
   ]);
 }
 

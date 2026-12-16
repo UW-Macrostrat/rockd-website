@@ -174,6 +174,15 @@ function filterParams(filters: FetchDataFilter[]): Record<string, string> {
   return params;
 }
 
+/** A window the route refused, carrying the status so a caller can tell an
+ * expired session (401) from a server fault. */
+export class CheckinRequestError extends Error {
+  constructor(readonly status: number) {
+    super(`Checkin request failed (${status})`);
+    this.name = "CheckinRequestError";
+  }
+}
+
 /** One window of rows, straight from the route's own `?limit=`/`?offset=`. */
 async function fetchWindow(
   params: Record<string, string>,
@@ -190,7 +199,7 @@ async function fetchWindow(
     signal,
   });
   if (!res.ok) {
-    throw new Error(`Checkin request failed (${res.status})`);
+    throw new CheckinRequestError(res.status);
   }
   const body = await res.json();
   return body?.success?.data ?? [];
@@ -205,7 +214,10 @@ async function fetchWindow(
  * provider swap — pass a `refreshToken` that changes with the center.
  */
 export function createCheckinProvider(
-  feed: FeedContext
+  feed: FeedContext,
+  /** Told about a window the route refused, so the panel can say so. Called
+   * instead of rejecting — see the catch in `fetchData`. */
+  onError?: (error: Error) => void
 ): TableDataProvider<Checkin> {
   return {
     identity: (row) => row.checkin_id,
@@ -257,12 +269,38 @@ export function createCheckinProvider(
       // is measured in; `collected` counts the ones being returned.
       const collected = new RowSet();
       let fetched = 0;
-      while (collected.size < limit) {
-        const want = Math.min(limit - collected.size, MAX_WINDOW);
-        const rows = await fetchWindow(params, offset + fetched, want, signal);
-        fetched += rows.length;
-        collected.addAll(rows);
-        if (rows.length < want) break;
+      try {
+        while (collected.size < limit) {
+          const want = Math.min(limit - collected.size, MAX_WINDOW);
+          const rows = await fetchWindow(
+            params,
+            offset + fetched,
+            want,
+            signal
+          );
+          fetched += rows.length;
+          collected.addAll(rows);
+          if (rows.length < want) break;
+        }
+      } catch (error) {
+        // An abort is the panel cancelling its own in-flight window on a
+        // view-state change. It already handles that rejection, and swallowing
+        // it would read as "no more rows" and end the feed.
+        if (error instanceof DOMException && error.name === "AbortError") {
+          throw error;
+        }
+        // Everything else is reported and swallowed, because a rejected
+        // promise leaves the panel free to ask for the same window again. It
+        // does exactly that, with no backoff and no advancing offset, so a
+        // route that keeps failing becomes an unbounded request loop. An
+        // expired token on /my-checkins is the ordinary way in: the stored
+        // person id still renders the page, every window 401s, and the browser
+        // hammers the API until the tab closes.
+        //
+        // A short window is how this provider says "no more rows", so
+        // returning what did arrive both stops the panel and keeps any rows
+        // collected before the failure.
+        onError?.(error as Error);
       }
 
       return { rows: collected.rows.slice(0, limit) };

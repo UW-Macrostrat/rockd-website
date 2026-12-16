@@ -4,7 +4,7 @@
  * facet filter at the top. The `/dev/feed` pages and the map pages' sidebars
  * are both this panel, configured with their own feed, card and layout.
  */
-import { Button } from "@blueprintjs/core";
+import { AnchorButton, Button, Callout } from "@blueprintjs/core";
 import {
   DataPanel,
   DataPanelToolbarStyle,
@@ -19,7 +19,13 @@ import "@macrostrat/data-sheet/dist/data-sheet.css";
 // whose stylesheet otherwise only arrived after visiting one.
 import "@macrostrat/data-components/dist/data-components.css";
 import classNames from "classnames";
-import { type ComponentType, type ReactNode, useMemo } from "react";
+import {
+  type ComponentType,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import {
   initialViewStateFromURL,
   ViewStateURLSync,
@@ -27,6 +33,7 @@ import {
 import { CheckinCard } from "./checkin-card";
 import {
   type Checkin,
+  CheckinRequestError,
   createCheckinProvider,
   type FeedContext,
 } from "./checkin-provider";
@@ -86,16 +93,20 @@ export function CheckinFeedPanel({
   toolbarEnd,
 }: CheckinFeedPanelProps) {
   const { feedType, center, personId, token, bounds, orgId } = feed;
+  const [error, setError] = useState<Error | null>(null);
   const provider = useMemo(
     () =>
-      createCheckinProvider({
-        feedType,
-        center,
-        personId,
-        token,
-        bounds,
-        orgId,
-      }),
+      createCheckinProvider(
+        {
+          feedType,
+          center,
+          personId,
+          token,
+          bounds,
+          orgId,
+        },
+        setError
+      ),
     [
       feedType,
       center?.lng,
@@ -126,8 +137,34 @@ export function CheckinFeedPanel({
     searchAction = mineSearchAction;
   }
 
-  return h(
-    "div.checkin-feed-panel",
+  // A new feed deserves a fresh attempt; otherwise the last failure would sit
+  // above a list that has since loaded.
+  useEffect(() => setError(null), [refreshToken]);
+
+  // Shown rather than silently ending the feed: `fetchData` reports a refused
+  // window instead of rejecting, so without this a failure is indistinguishable
+  // from having run out of checkins.
+  let errorCallout = null;
+  if (error != null) {
+    let message = "Checkins couldn't be loaded.";
+    let action = null;
+    if (error instanceof CheckinRequestError && error.status === 401) {
+      message = "Your session has expired.";
+      action = h(
+        AnchorButton,
+        { href: "/login", small: true, minimal: true },
+        "Sign in"
+      );
+    }
+    errorCallout = h(
+      Callout,
+      { intent: "warning", icon: "error", role: "alert" },
+      [h("span", message), action]
+    );
+  }
+
+  return h("div.checkin-feed-panel", [
+    errorCallout,
     h(DataPanel, {
       provider,
       refreshToken,
@@ -160,8 +197,8 @@ export function CheckinFeedPanel({
       // wrapper's `order` moves it past the spacer, to the row's right end
       toolbar: h.if(toolbarEnd != null)("div.toolbar-end", toolbarEnd),
       children: h.if(syncURL)(ViewStateURLSync, { bindings: urlBindings }),
-    })
-  );
+    }),
+  ]);
 }
 
 /** The end-of-list load state: progress, then "Load more" once the

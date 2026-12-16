@@ -2,6 +2,38 @@
 
 ## Unreleased
 
+- **Fixed: opening a picker in the checkin editor no longer throws the page to
+  the top.** A Blueprint `Select` focuses its search input before Popper has
+  positioned the popover, so for that moment the input sits at the origin of
+  `.bp6-portal` — `position: absolute; top: 0` — and the browser scrolls up to
+  reveal it. The scroll position is now restored within the same scroll event,
+  so nothing is painted at the wrong offset.
+- **Fixed: an observation's colour format no longer blanks the checkin editor.**
+  The API reports `interval.color` and `liths[].color` either as a hex triplet
+  or as a bare `127, 160, 86, 0.5` tuple, and the tag components throw on the
+  second inside `getLuminanceAdjustedColorScheme` — which, with no error
+  boundary, took the whole page down rather than one tag. Roughly a third of
+  observations carry the older format. Both are now normalised on the way in
+  (`~/_utils/colors`), which the checkin page's own local conversion has moved
+  to as well.
+- **Fixed: a failed checkin feed no longer loops.** `fetchData` reported a
+  refused window by rejecting, and the panel answers a rejection by asking for
+  the same window again — no backoff, no advancing offset — so any route
+  failure became an unbounded request loop. An expired session on
+  `/my-checkins` was the ordinary way in: the stored person id still rendered
+  the page, every window answered 401, and the browser hammered the API until
+  the tab closed. A refused window is now reported and the feed ends, with a
+  callout saying so; a 401 says the session expired and offers **Sign in**.
+  Aborts still propagate, so cancelling a window on a view change is unchanged.
+- **Leaving an organization takes your checkins with you.** Leave now confirms
+  first and explains what it does; the checkins themselves stay in your
+  account with their original privacy setting and can be shared elsewhere
+  later. Withdrawing a pending request is unchanged and still doesn't confirm.
+- An organization's roster gives admins a **Remove** control on every member
+  but themselves, with the same confirmation — removing someone unshares that
+  person's checkins from the organization. **Needs the matching Rockd API
+  deploy**; against an older API the removal happens but the checkins stay
+  shared.
 - In the checkin editor, an observation's stored photo can be removed
   (**Remove**, undoable until saved). Saving sends `"photo": null` for that
   observation, which deletes the photo and keeps the observation's data. A
