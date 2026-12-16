@@ -81,6 +81,18 @@
   flex: 0 0 auto
   color: var(--text-subtle-color)
 
+// An unrated checkin: a nudge, not a score. Used on the cards, the checkin
+// page and beside the editor's stars, so this is the one place it's styled.
+//
+// The ⚠ and the word are simply centred against each other. The word is left
+// alone otherwise — it inherits the surrounding font, size and line-height,
+// so it reads as the page's own text; only the colour is the marker's.
+.unrated
+  display: inline-flex
+  align-items: center
+  gap: 0.3em
+  color: var(--bp-intent-warning-text-color, #ec9a3c)
+
 .checkin-notes
   margin: 0
   font-family: var(--main-font-family)

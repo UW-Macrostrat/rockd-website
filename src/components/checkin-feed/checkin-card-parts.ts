@@ -16,9 +16,45 @@ const h = hyper.styled(styles);
 
 const MAX_RATING = 5;
 
-/** A checkin's 0–5 star rating */
-export function Rating({ value }: { value: number }) {
-  const filled = Math.max(0, Math.min(MAX_RATING, value ?? 0));
+/** True for a checkin nobody has rated. The API reports that as either a null
+ * or a 0, and `draftFromAPI` folds the null to 0, so both arrive here. */
+export function isUnrated(value?: number | null): boolean {
+  const rating = Number(value);
+  return !Number.isFinite(rating) || rating < 1;
+}
+
+/** "⚠ Unrated", the one marker for a checkin with no rating.
+ *
+ * Shared rather than written per page: it stands in for the stars on a card
+ * and sits beside them in the editor, and the two should not drift apart.
+ * Checkins arrive unrated from the StraboSpot sync, so this is a real state,
+ * not a defensive one. */
+export function UnratedWarning({ className }: { className?: string } = {}) {
+  return h(
+    "span.unrated",
+    { className, title: "This checkin has no rating yet" },
+    [
+      // 14, matching the text beside it; the stars elsewhere are 12, but a
+      // lone glyph next to a word reads small at that size.
+      h(Icon, { className: "unrated-icon", icon: "warning-sign", size: 14 }),
+      h("span.unrated-label", "Unrated"),
+    ]
+  );
+}
+
+/** A checkin's 1–5 star rating, or a nudge to add one.
+ *
+ * An unrated checkin used to draw five empty stars, which reads as "rated
+ * zero" — a judgement the author never made — rather than "nobody has rated
+ * this". It says so instead, so the author knows there is something to go and
+ * fix in the editor. */
+export function Rating({ value }: { value?: number | null }) {
+  const rating = Number(value);
+  if (isUnrated(rating)) {
+    return h("div.rating", h(UnratedWarning));
+  }
+
+  const filled = Math.min(MAX_RATING, Math.round(rating));
   const stars = Array.from({ length: MAX_RATING }, (_, i) => {
     let icon = "star-empty";
     if (i < filled) icon = "star";

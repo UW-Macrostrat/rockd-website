@@ -16,6 +16,10 @@ import {
 import hyper from "@macrostrat/hyper";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect, useState } from "react";
+import {
+  isUnrated,
+  UnratedWarning,
+} from "~/components/checkin-feed/checkin-card-parts";
 import { LocationMap } from "~/components/map-sidebar/location-map";
 import {
   draftAtom,
@@ -51,6 +55,9 @@ export function CheckinFields({ token }: { token: string }) {
     return errors[field];
   };
 
+  let unratedMarker = null;
+  if (isUnrated(draft.rating)) unratedMarker = h(UnratedWarning);
+
   // Three groups, each answering one question in the order a geologist
   // records it: what's here, when and who it's shared with, and where. Every
   // control has its label above it, on one grid, so the eye runs down a
@@ -82,10 +89,16 @@ export function CheckinFields({ token }: { token: string }) {
         h(
           Field,
           { label: "Rating", error: shown("rating"), required: true },
-          h(RatingInput, {
-            value: draft.rating,
-            onChange: (rating) => update({ rating }),
-          })
+          // The same marker the checkin's card shows, beside the stars it
+          // refers to. Checkins arrive unrated from the StraboSpot sync, so
+          // it appears on load rather than waiting for a save to fail.
+          h("div.rating-row", [
+            h(RatingInput, {
+              value: draft.rating,
+              onChange: (rating) => update({ rating }),
+            }),
+            unratedMarker,
+          ])
         ),
         h(
           Field,
@@ -179,8 +192,10 @@ function Field({
   let helperText = null;
   if (helper != null) helperText = h("span.field-note", helper);
   if (error != null) helperText = h("span.field-error", error);
+
   let labelInfo = null;
   if (required) labelInfo = "(required)";
+
   return h(
     FormGroup,
     {

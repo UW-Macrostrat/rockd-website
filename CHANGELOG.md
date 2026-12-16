@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- An unrated checkin shows a warning-toned **Unrated** instead of five empty
+  stars, which read as a score of zero the author never gave. Covers both a
+  null and a 0 rating, and applies wherever the rating is shown — the feed
+  cards, the checkin page and the photo page. The editor marks its Rating
+  field with the same amber ⚠ until one is set, so the card's nudge points at
+  a field that says the same thing. Checkins arrive unrated from the
+  StraboSpot sync, which is where this comes up.
 - **Fixed: opening a picker in the checkin editor no longer throws the page to
   the top.** A Blueprint `Select` focuses its search input before Popper has
   positioned the popover, so for that moment the input sits at the origin of
