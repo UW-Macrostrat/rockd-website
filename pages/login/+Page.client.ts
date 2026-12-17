@@ -115,7 +115,7 @@ export function Page() {
         window.location.href = callbackURL.toString();
         return;
       }
-      window.location.href = "/my-checkins";
+      window.location.href = "/explore/mine";
     } catch (err: any) {
       setError(err?.message ?? "Login failed");
     } finally {

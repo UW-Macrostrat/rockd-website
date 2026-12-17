@@ -14,14 +14,27 @@ import {
   Button,
   Callout,
   Card,
+  Checkbox,
+  Dialog,
+  FormGroup,
   Icon,
+  InputGroup,
   NonIdealState,
   Spinner,
+  Switch,
+  TextArea,
   Tag,
 } from "@blueprintjs/core";
 import hyper from "@macrostrat/hyper";
-import { useState } from "react";
+import {
+  checkinSummary,
+  createCheckinProvider,
+  type Checkin,
+} from "~/components/checkin-feed";
+import { ColorPicker } from "./color-picker";
+import { useEffect, useState, type ReactNode } from "react";
 import { useStoredRockdAuth } from "~/components/auth";
+import { ContentPage } from "~/layouts";
 import {
   leaveOrganization,
   OrganizationAPIError,
@@ -30,9 +43,11 @@ import {
   safeExternalURL,
   safeOrganizationColor,
   setMemberRole,
+  updateOrganization,
   useOrganization,
   type OrganizationDetail,
   type OrganizationMember,
+  type UpdateOrganizationInput,
 } from "~/organizations";
 import styles from "./organizations.module.sass";
 
@@ -60,7 +75,10 @@ function displayName(member: OrganizationMember): string {
 }
 
 export interface OrganizationPageProps {
-  /** The `:id` from the URL — an id or a slug; the API resolves either. */
+  /** From the URL. The directory links by slug; a numeric id still works,
+   * since every org route resolves `slug = $1 OR id::text = $1`. Anything
+   * addressing the *checkin* routes needs the numeric `organization.id` off
+   * the fetched record instead — they don't resolve slugs. */
   id: string;
 }
 
@@ -76,12 +94,25 @@ export function OrganizationPage({ id }: OrganizationPageProps) {
   );
 
   const reload = () => setRefreshKey(refreshKey + 1);
+  const [editing, setEditing] = useState(false);
+
+  // The header trail takes the name from `ContentPage`, but the browser tab
+  // takes it from the `title` config — a static "Organization", since only
+  // this fetch knows the name. Kept in step here, after the fetch resolves.
+  // No cleanup: vike-react sets the title from the next page's config on
+  // navigation, and restoring it here would only race that.
+  useEffect(() => {
+    if (organization == null) return;
+    document.title = organization.name;
+  }, [organization]);
 
   if (loading) {
-    return h("main.organization-main", [
-      h("div.directory-state", { role: "status" }, [
-        h(Spinner),
-        h("span", "Loading organization…"),
+    return h(ContentPage, { title: "Organization" }, [
+      h("main.organization-main", [
+        h("div.directory-state", { role: "status" }, [
+          h(Spinner),
+          h("span", "Loading organization…"),
+        ]),
       ]),
     ]);
   }
@@ -94,41 +125,80 @@ export function OrganizationPage({ id }: OrganizationPageProps) {
       description = error.message;
     }
     return h(
-      "main.organization-main",
-      h(NonIdealState, {
-        icon: "error",
-        title: "Organization not found",
-        description,
-        action: h(
-          AnchorButton,
-          { href: "/orgs", icon: "arrow-left" },
-          "All organizations"
-        ),
-      })
+      ContentPage,
+      { title: "Organization" },
+      h(
+        "main.organization-main",
+        h(NonIdealState, {
+          icon: "error",
+          title: "Organization not found",
+          description,
+          action: h(
+            AnchorButton,
+            { href: "/orgs", icon: "arrow-left" },
+            "All organizations"
+          ),
+        })
+      )
     );
   }
 
-  return h("main.organization-main", [
-    h(AnchorButton, {
-      className: "organization-back",
-      href: "/orgs",
-      icon: "arrow-left",
-      minimal: true,
-      text: "Organizations",
+  // The organization's own name is the page's title, so the header trail
+  // reads "Rockd › Organizations › amazing test org" — which is also the
+  // crumb back to the directory, so the page needs no back button of its own.
+  return h(ContentPage, { title: organization.name }, [
+    h("main.organization-main", [
+    h(OrganizationHeader, {
+      organization,
+      canEdit: organization.role === "admin",
+      onEdit: () => setEditing(true),
     }),
-    h(OrganizationHeader, { organization }),
+    h(EditDialog, {
+      organization,
+      token,
+      isOpen: editing,
+      onClose: () => setEditing(false),
+      onSaved: reload,
+    }),
     h(MembershipPanel, { organization, token, onChange: reload }),
     h(OrganizationFacts, { organization }),
-    h(Roster, { organization, members, token, viewerId, onChange: reload }),
+    // Who is in it, then what they have been doing. Both are the
+    // organization's own business: a private one shows neither to anyone who
+    // isn't in it, which is also all the API would return.
+    h.if(canSeeInside(organization))(Roster, {
+      organization,
+      members,
+      token,
+      viewerId,
+      onChange: reload,
+    }),
+    h.if(canSeeInside(organization))(CheckinPreview, { organization, token }),
+    ]),
   ]);
+}
+
+/** Whether this visitor sees the organization's roster and its checkins.
+ *
+ * A public organization is readable by anyone; a private one only by the
+ * people in it. This is the page agreeing with the API rather than deciding
+ * anything: a non-member asking for a private organization's members gets the
+ * public profiles only, and its checkins not at all, so rendering the sections
+ * would just show two permanently empty panels. */
+function canSeeInside(organization: OrganizationDetail): boolean {
+  if (organization.public) return true;
+  return organization.role === "member" || organization.role === "admin";
 }
 
 // ---- Heading ----
 
 function OrganizationHeader({
   organization,
+  canEdit,
+  onEdit,
 }: {
   organization: OrganizationDetail;
+  canEdit: boolean;
+  onEdit(): void;
 }) {
   let accent = null;
   const color = safeOrganizationColor(organization.color);
@@ -148,14 +218,262 @@ function OrganizationHeader({
     description = h("p.organization-lede", organization.description);
   }
 
+  // Admins only. The slug isn't editable here because the route won't take it
+  // — changing it would break every link already pointing at the org.
+  let editButton = null;
+  if (canEdit) {
+    editButton = h(
+      Button,
+      { className: "organization-edit", icon: "edit", onClick: onEdit },
+      "Edit"
+    );
+  }
+
+  // Whether the organization is public is the thing worth knowing beside its
+  // name; the slug is already in the address bar.
+  let visibility = h(Tag, { minimal: true, icon: "lock" }, "Private");
+  if (organization.public) {
+    visibility = h(
+      Tag,
+      { minimal: true, intent: "success", icon: "globe" },
+      "Public"
+    );
+  }
+
   return h("header.organization-header", [
     h("div.organization-title-row", [
       h("h1.organization-title", organization.name),
+      visibility,
       accent,
+      editButton,
     ]),
-    h("span.organization-slug", `@${organization.slug}`),
     description,
   ]);
+}
+
+// ---- Admin editing ----
+
+/** The admin's edit dialog, over `POST /protected/orgs/:id`.
+ *
+ * Only the fields that route accepts: name, description, website and whether
+ * the organization is public. The slug is left out because the route refuses
+ * it — it is the org's address, and every link already written points at it.
+ *
+ * Only what actually changed is sent, so two admins editing different fields
+ * don't overwrite each other, and the route's "no editable fields" error is
+ * avoided when nothing was touched.
+ */
+function EditDialog({
+  organization,
+  token,
+  isOpen,
+  onClose,
+  onSaved,
+}: {
+  organization: OrganizationDetail;
+  token: string | null;
+  isOpen: boolean;
+  onClose(): void;
+  onSaved(): void;
+}) {
+  const [description, setDescription] = useState(organization.description ?? "");
+  const [url, setUrl] = useState(organization.url ?? "");
+  const [logoUrl, setLogoUrl] = useState(organization.logo_url ?? "");
+  const [color, setColor] = useState(organization.color ?? "");
+  const [isPublic, setIsPublic] = useState(organization.public);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Reopening after a cancel should show what is saved, not the abandoned
+  // edits. Keyed on the record so a reload after saving refreshes it too.
+  useEffect(() => {
+    if (!isOpen) return;
+    setDescription(organization.description ?? "");
+    setUrl(organization.url ?? "");
+    setLogoUrl(organization.logo_url ?? "");
+    setColor(organization.color ?? "");
+    setIsPublic(organization.public);
+    setError(null);
+  }, [isOpen, organization]);
+
+  // Empty clears the field; anything else has to parse, so a typo is caught
+  // here rather than stored and rendered as a broken image or no colour.
+  const colorInvalid =
+    color.trim() !== "" && safeOrganizationColor(color) == null;
+  const urlInvalid = url.trim() !== "" && safeExternalURL(url) == null;
+  const logoInvalid =
+    logoUrl.trim() !== "" &&
+    safeExternalURL(logoUrl, { httpsOnly: true }) == null;
+  const invalid = colorInvalid || urlInvalid || logoInvalid;
+
+  function changes(): UpdateOrganizationInput {
+    const next: UpdateOrganizationInput = {};
+    const nextDescription = description.trim() === "" ? null : description;
+    if (nextDescription !== (organization.description ?? null)) {
+      next.description = nextDescription;
+    }
+    const nextUrl = url.trim() === "" ? null : url.trim();
+    if (nextUrl !== (organization.url ?? null)) next.url = nextUrl;
+    const nextLogo = logoUrl.trim() === "" ? null : logoUrl.trim();
+    if (nextLogo !== (organization.logo_url ?? null)) next.logo_url = nextLogo;
+    const nextColor = color.trim() === "" ? null : color.trim();
+    if (nextColor !== (organization.color ?? null)) next.color = nextColor;
+    if (isPublic !== organization.public) next.public = isPublic;
+    return next;
+  }
+
+  async function save() {
+    if (invalid || token == null) return;
+    const next = changes();
+    if (Object.keys(next).length === 0) {
+      onClose();
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await updateOrganization(organization.id, next, token);
+      onSaved();
+      onClose();
+    } catch (caught) {
+      let message = "Something went wrong. Please try again.";
+      if (caught instanceof OrganizationAPIError) message = caught.message;
+      setError(message);
+    }
+    setBusy(false);
+  }
+
+  let errorCallout = null;
+  if (error != null) {
+    errorCallout = h(Callout, { intent: "danger", role: "alert" }, error);
+  }
+
+  // Making an org private pulls its checkins out of public view server-side,
+  // so it is worth saying before the save rather than after.
+  let visibilityNote = "Members only. Nobody else sees this organization's checkins.";
+  if (isPublic) {
+    visibilityNote =
+      "Anyone can see checkins shared here, as long as the checkin is public too.";
+  }
+
+  return h(
+    Dialog,
+    {
+      isOpen,
+      onClose,
+      title: "Edit organization",
+      icon: "edit",
+      className: "organization-edit-dialog",
+    },
+    [
+      h("div.bp6-dialog-body", [
+        errorCallout,
+        // Read-only, for the same reason the slug is: the name is how people
+        // refer to the organization, and the two are set together when it is
+        // created. Shown rather than hidden so the dialog says which
+        // organization is being edited.
+        h(
+          FormGroup,
+          {
+            label: "Name",
+            helperText: "Set when the organization was created.",
+          },
+          h(InputGroup, {
+            value: organization.name,
+            readOnly: true,
+            disabled: true,
+          })
+        ),
+        h(
+          FormGroup,
+          { label: "Description" },
+          h(TextArea, {
+            value: description,
+            onChange: (e) => setDescription(e.currentTarget.value),
+            fill: true,
+            autoResize: true,
+            autoFocus: true,
+            placeholder: "What this organization is for",
+          })
+        ),
+        h(
+          FormGroup,
+          {
+            label: "Website",
+            intent: urlInvalid ? "danger" : "none",
+            helperText: urlInvalid
+              ? "Enter a complete http(s) address, or leave it empty."
+              : undefined,
+          },
+          h(InputGroup, {
+            value: url,
+            onChange: (e) => setUrl(e.currentTarget.value),
+            intent: urlInvalid ? "danger" : "none",
+            placeholder: "https://example.org",
+          })
+        ),
+        h(
+          FormGroup,
+          {
+            label: "Logo URL",
+            intent: logoInvalid ? "danger" : "none",
+            helperText: logoInvalid
+              ? "Use a complete HTTPS address, or leave it empty."
+              : "A square or landscape image, over HTTPS.",
+          },
+          h(InputGroup, {
+            value: logoUrl,
+            onChange: (e) => setLogoUrl(e.currentTarget.value),
+            intent: logoInvalid ? "danger" : "none",
+            placeholder: "https://example.org/logo.png",
+          })
+        ),
+        h(
+          FormGroup,
+          {
+            label: "Brand color",
+            intent: colorInvalid ? "danger" : "none",
+            helperText: colorInvalid
+              ? "Use a six-digit hex colour, or leave it empty."
+              : undefined,
+          },
+          h("div.color-input", [
+            h(InputGroup, {
+              value: color,
+              onChange: (e) => setColor(e.currentTarget.value),
+              intent: colorInvalid ? "danger" : "none",
+              placeholder: "#C5050C",
+            }),
+            h(ColorPicker, { value: color, onChange: setColor }),
+          ])
+        ),
+        h(
+          FormGroup,
+          { label: "Visibility", helperText: visibilityNote },
+          h(Switch, {
+            checked: isPublic,
+            onChange: (e) => setIsPublic(e.currentTarget.checked),
+            label: isPublic ? "Public" : "Private",
+          })
+        ),
+      ]),
+      h("div.bp6-dialog-footer", [
+        h("div.bp6-dialog-footer-actions", [
+          h(Button, { onClick: onClose, disabled: busy }, "Cancel"),
+          h(
+            Button,
+            {
+              intent: "primary",
+              onClick: save,
+              loading: busy,
+              disabled: invalid,
+            },
+            "Save changes"
+          ),
+        ]),
+      ]),
+    ]
+  );
 }
 
 // ---- Join / leave ----
@@ -249,10 +567,13 @@ function MembershipPanel({
     // attached to it.
     body = h("div.membership-row", [
       roleTag,
+      // Not `minimal`: beside the filled role tag an unbacked button reads as
+      // smaller than it is. Both are 30px tall; giving this one a background
+      // makes the pair look it.
       h(
         Button,
         {
-          minimal: true,
+          className: "membership-action",
           loading: busy,
           onClick: () => setConfirmingLeave(true),
         },
@@ -302,11 +623,6 @@ function OrganizationFacts({
 }: {
   organization: OrganizationDetail;
 }) {
-  let visibility = h(Tag, { minimal: true }, "Private");
-  if (organization.public) {
-    visibility = h(Tag, { intent: "success", minimal: true }, "Public");
-  }
-
   let website = null;
   const websiteURL = safeExternalURL(organization.url);
   if (websiteURL != null) {
@@ -350,18 +666,9 @@ function OrganizationFacts({
     );
   }
 
-  // Members see the organization's own feed; everyone else sees whatever it
-  // has made public, which is nothing at all for a members-only organization.
-  let feedHref = `/dev/feed/orgs?org_id=${organization.id}`;
-
   return h("section.organization-facts", [
     h.if(facts.length > 0)("div.fact-row", facts),
-    h("div.organization-meta", [visibility, website]),
-    h(
-      AnchorButton,
-      { href: feedHref, icon: "feed", minimal: true },
-      "See this organization's checkins"
-    ),
+    h.if(website != null)("div.organization-meta", website),
   ]);
 }
 
@@ -369,6 +676,145 @@ function Fact({ label, value }: { label: string; value: string }) {
   return h("div.fact", [
     h("span.fact-value", value),
     h("span.fact-label", label),
+  ]);
+}
+
+// ---- Checkin preview ----
+
+/** How many checkins the preview shows. A taste of the organization, with the
+ * link to the full feed underneath — not a second feed. */
+const PREVIEW_LIMIT = 4;
+
+/** The organization's most recent checkins.
+ *
+ * Reuses the feed's own provider rather than calling the route directly, so
+ * the org scoping, the token handling and the de-duplication are the feed's,
+ * not a second copy. One window of `PREVIEW_LIMIT`, no panel: a preview wants
+ * neither the search box, the sort control nor infinite scroll.
+ */
+function useOrganizationCheckins(
+  organizationId: number,
+  token: string | null,
+  enabled: boolean
+) {
+  const [rows, setRows] = useState<Checkin[]>([]);
+  const [loading, setLoading] = useState(enabled);
+
+  useEffect(() => {
+    if (!enabled) {
+      setRows([]);
+      setLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    setLoading(true);
+    const provider = createCheckinProvider({
+      feedType: "orgs",
+      orgId: organizationId,
+      token,
+    });
+    provider
+      .fetchData({
+        offset: 0,
+        limit: PREVIEW_LIMIT,
+        sorts: [],
+        filters: [],
+        signal: controller.signal,
+      } as any)
+      .then(
+        (result: any) => {
+          if (controller.signal.aborted) return;
+          setRows(result?.rows ?? []);
+          setLoading(false);
+        },
+        () => {
+          if (controller.signal.aborted) return;
+          // The provider reports a refused window rather than rejecting, so
+          // this is a genuine fault; an empty preview is the honest result.
+          setRows([]);
+          setLoading(false);
+        }
+      );
+    return () => controller.abort();
+  }, [organizationId, token, enabled]);
+
+  return { rows, loading };
+}
+
+/** One checkin, in the feed's own card format.
+ *
+ * `checkinSummary` is built with the feed's stylesheet bound to it, so the
+ * byline, notes, photo and footer come out sized exactly as they are on
+ * `/dev/feed` — this component adds only the link and the card's frame.
+ *
+ * A checkin with no photo is simply shorter: nothing reserves space for an
+ * image that was never there, and the grid lets each card keep its own
+ * height rather than padding them all to the tallest.
+ */
+function PreviewCard({ checkin }: { checkin: Checkin }) {
+  return h(
+    "a.preview-card",
+    { href: `/checkin/${checkin.checkin_id}` },
+    checkinSummary(checkin)
+  );
+}
+
+/** The organization's checkins, as a short two-column strip.
+ *
+ * Shown when there is something to show: a public organization's feed is
+ * public, and a member or admin sees their own organization's either way.
+ * To everyone else a private organization's feed is empty, so the section is
+ * left out rather than rendered as a permanent "no checkins".
+ */
+function CheckinPreview({
+  organization,
+  token,
+}: {
+  organization: OrganizationDetail;
+  token: string | null;
+}) {
+  const { rows, loading } = useOrganizationCheckins(
+    organization.id,
+    token,
+    true
+  );
+
+  // `organization.id`, not the slug in the address bar: `/protected/checkins`
+  // parses `org_id` as `/^\d+$/.test(raw) ? parseInt(raw) : 0`, so a slug
+  // there is read as org 0 and the feed comes back empty rather than failing.
+  const feedHref = `/dev/feed/orgs?org_id=${organization.id}`;
+
+  let body: ReactNode = h("p.muted", "No checkins shared yet.");
+  if (loading) {
+    body = h("div.directory-state", { role: "status" }, [
+      h(Spinner, { size: 20 }),
+      h("span", "Loading checkins…"),
+    ]);
+  } else if (rows.length > 0) {
+    body = h(
+      "div.preview-grid",
+      rows.map((checkin) => h(PreviewCard, { key: checkin.checkin_id, checkin }))
+    );
+  }
+
+  return h("section.roster-section.checkin-preview", [
+    h("h2.section-title", "Checkins"),
+    body,
+    h(
+      "div.preview-footer",
+      h(
+        AnchorButton,
+        {
+          href: feedHref,
+          // The square-with-arrow says "opens elsewhere", so it does.
+          icon: "share",
+          minimal: true,
+          target: "_blank",
+          rel: "noopener noreferrer",
+        },
+        "See this organization's checkins"
+      )
+    ),
   ]);
 }
 
@@ -394,34 +840,33 @@ function Roster({
   viewerId,
   onChange,
 }: RosterProps) {
+  const [showAll, setShowAll] = useState(false);
   const isAdmin = organization.role === "admin";
   const pending = members.filter((m) => m.role === "requested");
   const joined = members.filter((m) => m.role !== "requested");
 
   let requests = null;
   if (isAdmin && pending.length > 0) {
-    requests = h("section.roster-section", [
-      h("h2.section-title", `Join requests (${pending.length})`),
-      h(
-        "ul.member-list",
-        pending.map((member) =>
-          h(JoinRequestRow, {
-            key: member.person_id,
-            member,
-            organizationId: organization.id,
-            token,
-            onChange,
-          })
-        )
-      ),
-    ]);
+    requests = h(JoinRequests, {
+      pending,
+      organizationId: organization.id,
+      token,
+      onChange,
+    });
   }
+
+  // A long roster shouldn't push the rest of the page down, so only the first
+  // few are listed until asked. Expands in place rather than linking away —
+  // there is nowhere else for a member list to live.
+  const overflow = joined.length - MEMBER_PREVIEW_LIMIT;
+  let shown = joined;
+  if (!showAll && overflow > 0) shown = joined.slice(0, MEMBER_PREVIEW_LIMIT);
 
   let roster = h("p.muted", "No members yet.");
   if (joined.length > 0) {
     roster = h(
       "ul.member-list",
-      joined.map((member) =>
+      shown.map((member) =>
         h(MemberRow, {
           key: member.person_id,
           member,
@@ -434,11 +879,31 @@ function Roster({
     );
   }
 
+  let seeMore = null;
+  if (overflow > 0) {
+    let label = `See ${overflow} more`;
+    if (showAll) label = "See fewer";
+    seeMore = h(
+      "div.roster-more",
+      h(
+        Button,
+        {
+          minimal: true,
+          small: true,
+          icon: showAll ? "chevron-up" : "chevron-down",
+          onClick: () => setShowAll(!showAll),
+        },
+        label
+      )
+    );
+  }
+
   return h("div", [
     requests,
     h("section.roster-section", [
       h("h2.section-title", "Members"),
       roster,
+      seeMore,
       h.if(!isAdmin && organization.member_count > joined.length)(
         "p.muted",
         "Some members keep their Rockd profile private and aren't listed."
@@ -446,6 +911,9 @@ function Roster({
     ]),
   ]);
 }
+
+/** How many of the roster is listed before "See more". */
+const MEMBER_PREVIEW_LIMIT = 5;
 
 interface MemberRowProps {
   member: OrganizationMember;
@@ -528,6 +996,192 @@ function MemberRow({
     h(Tag, { minimal: true }, member.role),
     control,
     h.if(error != null)("span.field-error", error),
+  ]);
+}
+
+// ---- Join requests ----
+
+/** Every request waiting on this organization.
+ *
+ * One at a time by default. "Select requests" switches the rows to
+ * checkboxes and puts Accept and Reject on a footer, the way the StraboSpot
+ * page batches checkins — a new organization can collect a lot of requests at
+ * once, and approving them one dialog at a time is the slow path.
+ *
+ * There is no bulk route, so a batch is N calls. They run sequentially rather
+ * than in parallel: the API is the same one serving the page, and a burst of
+ * twenty writes is worse for it than twenty in a row. Partial failure is
+ * expected and reported — whatever succeeded stays done, and the list reloads
+ * to show what is left.
+ */
+function JoinRequests({
+  pending,
+  organizationId,
+  token,
+  onChange,
+}: {
+  pending: OrganizationMember[];
+  organizationId: number;
+  token: string | null;
+  onChange(): void;
+}) {
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [busy, setBusy] = useState<null | "accept" | "reject">(null);
+  const [error, setError] = useState<string | null>(null);
+
+  function toggle(personId: number) {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (next.has(personId)) next.delete(personId);
+      else next.add(personId);
+      return next;
+    });
+  }
+
+  function stopSelecting() {
+    setSelecting(false);
+    setSelected(new Set());
+    setError(null);
+  }
+
+  async function apply(action: "accept" | "reject") {
+    if (token == null || selected.size === 0) return;
+    setBusy(action);
+    setError(null);
+    const failures: string[] = [];
+    for (const member of pending) {
+      if (!selected.has(member.person_id)) continue;
+      try {
+        if (action === "accept") {
+          await setMemberRole(organizationId, member.person_id, "member", token);
+        } else {
+          await removeMember(organizationId, member.person_id, token);
+        }
+      } catch (caught) {
+        let message = "could not be updated";
+        if (caught instanceof OrganizationAPIError) message = caught.message;
+        failures.push(`${displayName(member)} (${message})`);
+      }
+    }
+    setBusy(null);
+    setSelected(new Set());
+    if (failures.length > 0) {
+      setError(`${failures.length} of ${selected.size} failed: ${failures.join(", ")}`);
+    } else {
+      setSelecting(false);
+    }
+    onChange();
+  }
+
+  const allSelected = selected.size === pending.length && pending.length > 0;
+
+  let rows: ReactNode[] = pending.map((member) =>
+    h(JoinRequestRow, {
+      key: member.person_id,
+      member,
+      organizationId,
+      token,
+      onChange,
+    })
+  );
+  if (selecting) {
+    rows = pending.map((member) =>
+      h(SelectableRequestRow, {
+        key: member.person_id,
+        member,
+        checked: selected.has(member.person_id),
+        disabled: busy != null,
+        onToggle: () => toggle(member.person_id),
+      })
+    );
+  }
+
+  let toolbar: ReactNode = h(
+    Button,
+    { small: true, icon: "multi-select", onClick: () => setSelecting(true) },
+    "Select requests"
+  );
+  if (selecting) {
+    toolbar = h("div.request-toolbar", [
+      h(Checkbox, {
+        checked: allSelected,
+        indeterminate: selected.size > 0 && !allSelected,
+        disabled: busy != null,
+        label: `${selected.size} selected`,
+        onChange: () =>
+          setSelected(
+            allSelected ? new Set() : new Set(pending.map((m) => m.person_id))
+          ),
+      }),
+      h("span.toolbar-spacer"),
+      h(
+        Button,
+        {
+          small: true,
+          intent: "success",
+          icon: "tick",
+          disabled: selected.size === 0 || busy != null,
+          loading: busy === "accept",
+          onClick: () => apply("accept"),
+        },
+        "Accept"
+      ),
+      h(
+        Button,
+        {
+          small: true,
+          intent: "danger",
+          icon: "cross",
+          disabled: selected.size === 0 || busy != null,
+          loading: busy === "reject",
+          onClick: () => apply("reject"),
+        },
+        "Reject"
+      ),
+      h(Button, { small: true, minimal: true, disabled: busy != null, onClick: stopSelecting }, "Cancel"),
+    ]);
+  }
+
+  let errorCallout = null;
+  if (error != null) {
+    errorCallout = h(Callout, { intent: "warning", role: "alert" }, error);
+  }
+
+  return h("section.roster-section", [
+    h("div.section-heading", [
+      h("h2.section-title", `Join requests (${pending.length})`),
+      toolbar,
+    ]),
+    errorCallout,
+    h("ul.member-list", rows),
+  ]);
+}
+
+/** A request row in selection mode: the whole row is the checkbox's label, so
+ * it behaves like the cards on the StraboSpot page rather than needing a
+ * small target. */
+function SelectableRequestRow({
+  member,
+  checked,
+  disabled,
+  onToggle,
+}: {
+  member: OrganizationMember;
+  checked: boolean;
+  disabled: boolean;
+  onToggle(): void;
+}) {
+  let className = "member-row request-row selectable-row";
+  if (checked) className += " is-selected";
+  return h("li", { className }, [
+    h(Checkbox, {
+      checked,
+      disabled,
+      onChange: onToggle,
+      className: "request-checkbox",
+      labelElement: h("span.member-name", displayName(member)),
+    }),
   ]);
 }
 

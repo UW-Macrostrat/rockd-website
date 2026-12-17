@@ -2,6 +2,50 @@
 
 ## Unreleased
 
+- **Fixed: checkin cards' text was link-blue, not grey.** The card link
+  already declared `color: var(--text-color)`, but Blueprint's `.bp6-dark a`
+  outranks a lone class, so the rule was declared and then lost. Affects every
+  feed. "Details →" stays blue, since that one really is a link.
+- **`/my-checkins` is now `/explore/mine`**, with the account menu and both
+  login redirects pointing at it.
+- Organization pages are addressed by **slug** — `/orgs/macrostrat`, not
+  `/orgs/1`. The API already resolved either, so old numeric links still work.
+  The slug now sits beside the name in the header.
+- **Admins can edit an organization** from its page: description, website,
+  logo, brand colour and whether it's public. Name and slug are fixed at
+  creation — the update route refuses the slug, and links point at both.
+  Colour is picked from a small palette that closes on **OK**, rather than the
+  browser's own colour panel — the create form uses the same picker.
+- An organization's page carries its own name in the header trail and the
+  browser tab ("Rockd › Organizations › Macrostrat"), and no longer has a back
+  button of its own — the trail is the way back.
+- An organization's page uses the full content width, lining up with the
+  footer instead of stopping ~250px short of it.
+- An organization's page leads with its **members**, then a preview of its
+  checkins. Neither is shown for a private organization unless you're in it —
+  which is also all the API would return. The roster lists five with a **See
+  more** for the rest, and the public/private tag has moved up beside the name
+  in place of the slug.
+- An organization's page shows a **preview of its checkins** — four cards in
+  two columns, in the feed's own format — when the organization is public or
+  you're a member or admin. The link to the full feed sits underneath. It's a
+  glance, not a second feed: no search, no sort, no infinite scroll. A checkin
+  with no photo, or one whose photo can't be loaded, is a short text-only
+  card rather than a card-sized empty box.
+- Join requests can be **selected in bulk** and accepted or rejected together,
+  the way checkins are batched on the StraboSpot page. There's no bulk route,
+  so a batch is one call per person, run in sequence; a partial failure says
+  which ones didn't take and leaves the rest done.
+- The account menu drops the email line, and your name at the top of it reads
+  as one of the menu's options rather than as a link: no underline and the
+  normal text colour, with the same grey hover the buttons below it have.
+- **`/profile` is now `/dashboard`**, in the URL, the page title and the
+  account menu. It gains **Person ID** and **Role** rows under *Member since*
+  — role being the strongest one held across organizations, since `people`
+  carries no role column — the public/private tag moves up beside the name,
+  and a read-only **Settings** section shows profile visibility, save photos,
+  autocorrect and sign-in method. Those stay read-only because
+  `POST /protected/profile/update` rewrites all eight account fields at once.
 - An unrated checkin shows a warning-toned **Unrated** instead of five empty
   stars, which read as a score of zero the author never gave. Covers both a
   null and a 0 rating, and applies wherever the rating is shown — the feed

@@ -6,8 +6,13 @@
   flex-direction: column
   padding: 0.75em 1em 0.6em
 
-// The summary is the link; Edit, for your own checkin, sits under it
-.checkin-card-link
+// The summary is the link; Edit, for your own checkin, sits under it.
+//
+// Nested under the card so the colour actually lands: Blueprint's
+// `.bp6-dark a` is (0,1,1) and outranks a lone class, so this rule was being
+// declared and then lost, leaving the card's text — its note, which is really
+// its title — rendering as link blue.
+.checkin-card-content .checkin-card-link
   display: flex
   flex-direction: column
   gap: 0.5em

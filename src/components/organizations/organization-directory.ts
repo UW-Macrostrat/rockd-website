@@ -210,7 +210,10 @@ function OrganizationCard({
 
   return h(Card, { className }, [
     deleteButton,
-    h("a.organization-card-link", { href: `/orgs/${organization.id}` }, [
+    // By slug, not id: every `:id` org route resolves `slug = $1 OR id::text
+    // = $1`, so `/orgs/macrostrat` reads better and old `/orgs/1` links still
+    // work.
+    h("a.organization-card-link", { href: `/orgs/${organization.slug}` }, [
       h("div.card-heading", [
         h(OrganizationLogo, { organization }),
         h("div.card-title", [

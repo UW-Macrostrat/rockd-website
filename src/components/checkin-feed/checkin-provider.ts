@@ -293,7 +293,7 @@ export function createCheckinProvider(
         // promise leaves the panel free to ask for the same window again. It
         // does exactly that, with no backoff and no advancing offset, so a
         // route that keeps failing becomes an unbounded request loop. An
-        // expired token on /my-checkins is the ordinary way in: the stored
+        // expired token on /explore/mine is the ordinary way in: the stored
         // person id still renders the page, every window 401s, and the browser
         // hammers the API until the tab closes.
         //

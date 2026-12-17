@@ -1,11 +1,12 @@
 /**
- * `/profile` — the signed-in person's account, read-only, and the one place
- * that shows every organization join request waiting on them.
+ * `/dashboard` — the signed-in person's account and settings, and the one
+ * place that shows every organization join request waiting on them.
  *
- * Read-only on purpose: everything here comes from the login payload the site
- * already holds and from the organization routes. Editing a Rockd account
- * (name, email, password, profile visibility) goes through
- * `/protected/profile/*`, which this page deliberately does not touch yet.
+ * Read-only: everything here comes from the login payload the site already
+ * holds and from the organization routes. Changing any of it goes through
+ * `POST /protected/profile/update`, which this page deliberately does not
+ * call yet — that route rewrites all eight account fields at once, so an
+ * editable control here has to send the whole set or blank the rest.
  */
 import {
   AnchorButton,
@@ -25,7 +26,7 @@ import {
   type OrganizationMembership,
   type PendingRequest,
 } from "~/organizations";
-import styles from "./profile.module.sass";
+import styles from "./dashboard.module.sass";
 
 const h = hyper.styled(styles);
 
@@ -47,7 +48,7 @@ function displayName(auth: RockdLoginPayload): string {
   return "Your account";
 }
 
-export function ProfilePage() {
+export function DashboardPage() {
   const { checked, auth } = useStoredRockdAuth();
   const token = auth?.token ?? auth?.person?.token ?? null;
   const [refreshKey, setRefreshKey] = useState(0);
@@ -57,8 +58,8 @@ export function ProfilePage() {
   );
 
   if (!checked) {
-    return h("main.profile-main", [
-      h("div.profile-state", { role: "status" }, [
+    return h("main.dashboard-main", [
+      h("div.dashboard-state", { role: "status" }, [
         h(Spinner),
         h("span", "Checking your sign-in…"),
       ]),
@@ -67,7 +68,7 @@ export function ProfilePage() {
 
   if (auth == null) {
     return h(
-      "main.profile-main",
+      "main.dashboard-main",
       h(NonIdealState, {
         icon: "user",
         title: "Not signed in",
@@ -81,8 +82,8 @@ export function ProfilePage() {
     );
   }
 
-  return h("main.profile-main", [
-    h(AccountSummary, { auth }),
+  return h("main.dashboard-main", [
+    h(AccountSummary, { auth, memberships, loading }),
     h(JoinRequests, {
       requests,
       token,
@@ -91,12 +92,34 @@ export function ProfilePage() {
       onChange: () => setRefreshKey(refreshKey + 1),
     }),
     h(Memberships, { memberships, loading }),
+    h(Settings, { auth }),
   ]);
 }
 
 // ---- Account ----
 
-function AccountSummary({ auth }: { auth: RockdLoginPayload }) {
+/** The strongest role this person holds anywhere, which is the nearest thing
+ * Rockd has to an account-level one — `people` carries no role column, so a
+ * role only exists in relation to an organization. "No organizations" rather
+ * than a blank, so the row never reads as missing data. */
+function roleType(memberships: OrganizationMembership[]): string {
+  if (memberships.some((m) => m.role === "admin")) {
+    return "Organization admin";
+  }
+  if (memberships.some((m) => m.role === "member")) return "Member";
+  if (memberships.length > 0) return "Membership requested";
+  return "No organizations";
+}
+
+function AccountSummary({
+  auth,
+  memberships,
+  loading,
+}: {
+  auth: RockdLoginPayload;
+  memberships: OrganizationMembership[];
+  loading: boolean;
+}) {
   const person = auth.person ?? ({} as RockdLoginPayload["person"]);
 
   let visibility = h(Tag, { minimal: true, icon: "lock" }, "Private profile");
@@ -116,24 +139,87 @@ function AccountSummary({ auth }: { auth: RockdLoginPayload }) {
   if (person.orc_id) facts.push({ label: "ORCID", value: person.orc_id });
   const joined = formatDate(person.created);
   if (joined !== "") facts.push({ label: "Member since", value: joined });
+  if (person.person_id != null) {
+    facts.push({ label: "Person ID", value: String(person.person_id) });
+  }
+  // Last, under the id, and only once the memberships it reads are in —
+  // otherwise it would flash "No organizations" on every load.
+  let role = "…";
+  if (!loading) role = roleType(memberships);
+  facts.push({ label: "Role", value: role });
 
-  return h("header.profile-header", [
-    h("div.profile-identity", [
+  return h("header.dashboard-header", [
+    h("div.dashboard-identity", [
       h(Icon, { icon: "user", size: 28, "aria-hidden": true }),
-      h("div", [
-        h("h1.profile-name", displayName(auth)),
-        h("span.profile-id", `Person ${person.person_id}`),
-      ]),
+      h("h1.dashboard-name", displayName(auth)),
       visibility,
     ]),
     h(
-      "dl.profile-facts",
+      "dl.dashboard-facts",
       facts.flatMap(({ label, value }) => [
         h("dt", { key: `${label}-label` }, label),
         h("dd", { key: `${label}-value` }, value),
       ])
     ),
   ]);
+}
+
+// ---- Settings ----
+
+/** The account settings the login payload carries. Read-only for now: the
+ * one route that changes them, `POST /protected/profile/update`, rewrites
+ * every field at once, so making one of these editable means sending the
+ * whole account with it. */
+function Settings({ auth }: { auth: RockdLoginPayload }) {
+  const person = auth.person ?? ({} as RockdLoginPayload["person"]);
+
+  const settings: { label: string; value: string; help: string }[] = [
+    {
+      label: "Profile visibility",
+      value: person.public ? "Public" : "Private",
+      help: "Whether other people can see your checkins and your profile.",
+    },
+    {
+      label: "Save photos",
+      value: person.save_photos ? "On" : "Off",
+      help: "Keep a copy of the photos you attach to a checkin.",
+    },
+    {
+      label: "Autocorrect",
+      value: person.autocorrect ? "On" : "Off",
+      help: "Correct spelling as you type a checkin's notes.",
+    },
+    {
+      label: "Sign-in method",
+      value: signInMethod(person.oauth_type),
+      help: "How you sign in to Rockd.",
+    },
+  ];
+
+  return h("section.dashboard-section", [
+    h("h2.section-title", "Settings"),
+    h(
+      "p.section-note",
+      "From your Rockd account. Change these in the Rockd app — the web editor doesn't write them yet."
+    ),
+    h(
+      "ul.settings-list",
+      settings.map(({ label, value, help }) =>
+        h("li.setting", { key: label }, [
+          h("div.setting-text", [
+            h("span.setting-label", label),
+            h("span.setting-help", help),
+          ]),
+          h(Tag, { minimal: true, className: "setting-value" }, value),
+        ])
+      )
+    ),
+  ]);
+}
+
+function signInMethod(oauthType: string | null | undefined): string {
+  if (oauthType == null || oauthType === "") return "Email and password";
+  return oauthType.charAt(0).toUpperCase() + oauthType.slice(1);
 }
 
 // ---- Join requests ----
@@ -157,9 +243,9 @@ function JoinRequests({
   onChange,
 }: JoinRequestsProps) {
   if (loading) {
-    return h("section.profile-section", [
+    return h("section.dashboard-section", [
       h("h2.section-title", "Join requests"),
-      h("div.profile-state", { role: "status" }, [
+      h("div.dashboard-state", { role: "status" }, [
         h(Spinner, { size: 20 }),
         h("span", "Checking your organizations…"),
       ]),
@@ -167,7 +253,7 @@ function JoinRequests({
   }
 
   if (error != null) {
-    return h("section.profile-section", [
+    return h("section.dashboard-section", [
       h("h2.section-title", "Join requests"),
       h(
         Callout,
@@ -179,7 +265,7 @@ function JoinRequests({
 
   if (requests.length === 0) return null;
 
-  return h("section.profile-section", [
+  return h("section.dashboard-section", [
     h("h2.section-title", [
       "Join requests ",
       h(Tag, { intent: "primary", round: true }, String(requests.length)),
@@ -228,7 +314,7 @@ function Memberships({
     );
   }
 
-  return h("section.profile-section", [
+  return h("section.dashboard-section", [
     h("h2.section-title", "Your organizations"),
     body,
     h(
@@ -252,7 +338,7 @@ function MembershipCard({
   }
 
   return h(Card, { className: "membership-card" }, [
-    h("a.membership-link", { href: `/orgs/${organization.id}` }, [
+    h("a.membership-link", { href: `/orgs/${organization.slug}` }, [
       h("span.membership-name", organization.name),
       h("span.membership-slug", `@${organization.slug}`),
     ]),

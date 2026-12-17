@@ -1,7 +1,6 @@
 import {
   AnchorButton,
   Button,
-  ButtonGroup,
   Callout,
   FormGroup,
   InputGroup,
@@ -20,12 +19,12 @@ import type { CreateOrganizationInput } from "~/organizations";
 import {
   createInputFromValues,
   safeExternalURL,
-  safeOrganizationColor,
   slugify,
   validateOrganization,
   type OrganizationFormErrors,
   type OrganizationFormValues,
 } from "~/organizations";
+import { ColorPicker } from "./color-picker";
 import styles from "./organizations.module.sass";
 
 const h = hyper.styled(styles);
@@ -71,10 +70,6 @@ function LogoPreview({
       onError: () => setFailed(true),
     }),
   ]);
-}
-
-function pickerColor(value: string): string {
-  return safeOrganizationColor(value) ?? "#777777";
 }
 
 function errorHelper(id: string, error: string | undefined) {
@@ -286,26 +281,14 @@ export function OrganizationForm({
               "aria-describedby": "organization-color-help",
               onChange: (event) => setValue("color", event.currentTarget.value),
             }),
-            h(ButtonGroup, { className: "color-actions", minimal: true }, [
-              h("input.color-picker", {
-                type: "color",
-                value: pickerColor(values.color),
-                disabled: submitting,
-                "aria-label": "Choose brand color",
-                title: "Choose brand color",
-                onChange: (event: ChangeEvent<HTMLInputElement>) =>
-                  setValue("color", event.currentTarget.value),
-              }),
-              h(Button, {
-                type: "button",
-                icon: "cross",
-                minimal: true,
-                disabled: submitting || values.color === "",
-                "aria-label": "Clear brand color",
-                title: "Clear brand color",
-                onClick: () => setValue("color", ""),
-              }),
-            ]),
+            // The same palette the edit dialog uses, so a colour is picked the
+            // same way whether the organization is being made or changed. Its
+            // own Clear replaces the cross that used to sit here.
+            h(ColorPicker, {
+              value: values.color,
+              disabled: submitting,
+              onChange: (next: string) => setValue("color", next),
+            }),
           ]),
         }),
       ]),

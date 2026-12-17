@@ -13,22 +13,24 @@
   gap: 0.75em
   align-items: flex-start
 
-// The header doubles as the link to /profile, so it gets the same hover the
-// options below it have, and a chevron to say it leads somewhere
-.user-panel-profile
+// The header doubles as the link to /dashboard, so it reads as one of the
+// options below it rather than as a link: the same grey hover, no underline,
+// with a chevron to say it leads somewhere.
+// Written against both of the element's classes on purpose: Blueprint's
+// `.bp6-dark a` and `.bp6-dark a:hover` outrank a single class, and would
+// otherwise paint the name link-blue and give the row away as a link.
+.user-panel-header.user-panel-profile
   align-items: center
   padding: 0.4em 0.5em
   margin: -0.15em 0 0.1em
   border-radius: 2px
-  color: inherit
+  color: var(--pz-text-color)
   text-decoration: none
 
   &:hover, &:focus-visible
-    color: inherit
+    color: var(--pz-text-color)
+    text-decoration: none
     background-color: rgba(143, 153, 168, 0.18)
-
-    .user-panel-name
-      text-decoration: underline
 
   &:active
     background-color: rgba(143, 153, 168, 0.28)
@@ -46,11 +48,6 @@
 .user-panel-name
   font-weight: 600
   font-size: var(--pz-font-size-lg, 1.05em)
-
-.user-panel-detail
-  font-size: var(--pz-font-size-sm, 0.85em)
-  color: var(--bp-typography-color-muted)
-  word-break: break-all
 
 .user-panel-actions
   display: flex

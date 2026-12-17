@@ -1,4 +1,4 @@
 export default {
-  title: "Profile",
+  title: "Dashboard",
   pageStyle: "content",
 };

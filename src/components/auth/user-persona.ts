@@ -148,21 +148,18 @@ function SignedInPanel({
     window.location.reload();
   }
 
-  // The name and email are the way to your profile — clicking the person at
-  // the top of the panel opens /profile, which is also where join requests
-  // waiting on you show up.
+  // Your name at the top of the panel is the way to /dashboard, which is also
+  // where join requests waiting on you show up. It reads as one of the
+  // panel's options rather than as a link — same hover, no underline — since
+  // everything else in here is a button too.
   return h("div.user-panel", [
     h(
       "a.user-panel-header.user-panel-profile",
-      { href: "/profile", title: "Your profile" },
+      { href: "/dashboard", title: "Your dashboard" },
       [
         h(Icon, { icon: "user", size: 20 }),
         h("div.user-panel-identity", [
           h("div.user-panel-name", displayName(auth)),
-          h.if(auth.person?.email != null)(
-            "div.user-panel-detail",
-            auth.person?.email
-          ),
         ]),
         h(Icon, {
           className: "user-panel-chevron",
@@ -178,7 +175,7 @@ function SignedInPanel({
     h("div.user-panel-actions", [
       h(
         AnchorButton,
-        { minimal: true, icon: "map-marker", href: "/my-checkins" },
+        { minimal: true, icon: "map-marker", href: "/explore/mine" },
         "My checkins"
       ),
       // The checkin editor is served on the development deployment only

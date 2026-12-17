@@ -184,20 +184,6 @@
   align-items: center
   gap: 0.6em
 
-.color-actions
-  align-items: center
-
-.color-picker
-  width: 2.25em
-  height: 2.25em
-  padding: 0.15em
-  border: 1px solid var(--card-shadow-color)
-  border-radius: 4px
-  background: var(--panel-background-color)
-  cursor: pointer
-
-  &:disabled
-    cursor: not-allowed
     opacity: 0.6
 
 .logo-preview
@@ -228,9 +214,16 @@
 
 // ---- One organization's page (/orgs/:id) ----
 
+// Full width of the page shell, which already caps content at
+// `--pz-content-width` and centres it — the same box the footer sits in. The
+// old `min(52em, …)` held this page ~250px narrower than everything around it.
 .organization-main
-  width: min(52em, 100%)
-  padding-bottom: 2em
+  width: 100%
+  box-sizing: border-box
+  // The same token the footer pads itself with, so the content lines up with
+  // it at every width. An `em` here would be the page's 14px, not the 16px
+  // the footer actually uses, and the two would sit 2px apart.
+  padding: 0 var(--pz-content-padding, 2em) 2em
 
 .organization-back
   margin-bottom: 0.5em
@@ -240,6 +233,9 @@
 
   .organization-title
     font-size: 1.8em
+    // The row's own gap is set for the cards' smaller type; at this size the
+    // tag sits too close to the name without a little more.
+    margin-right: 0.35em
 
 .organization-lede
   margin: 0.75em 0 0
@@ -336,3 +332,163 @@
   display: flex
   gap: 0.4em
   margin-left: auto
+
+// Edit, at the end of the title row with the name and slug
+.organization-edit
+  margin-left: auto
+
+.organization-edit-dialog
+  .dialog-note
+    margin: 0.5em 0 0
+    color: var(--text-subtle-color)
+    font-size: 0.85em
+
+// A section heading with a control on its right — the join requests' own
+// "Select requests" / Accept / Reject toolbar
+.section-heading
+  display: flex
+  flex-wrap: wrap
+  align-items: center
+  gap: 0.75em
+  margin-bottom: 0.5em
+
+  .section-title
+    margin: 0
+
+.request-toolbar
+  display: flex
+  flex-wrap: wrap
+  align-items: center
+  gap: 0.4em
+  margin-left: auto
+
+.toolbar-spacer
+  flex: 1 1 0
+
+// A request row while selecting: the whole row is the checkbox's target
+.selectable-row
+  cursor: pointer
+
+  :global(.bp6-checkbox)
+    margin: 0
+    width: 100%
+
+.selectable-row.is-selected
+  border-color: var(--bp-intent-primary-text-color, #4c90f0)
+
+// The edit dialog's colour control: a swatch that opens a palette popover,
+// instead of the browser's own colour panel (which can't be given an OK
+// button of its own).
+.color-trigger
+  width: 2.25em
+  height: 2.25em
+  padding: 0
+  border: 1px solid var(--card-shadow-color)
+  border-radius: 4px
+  cursor: pointer
+  // Checkerboard shows through when no colour is set, so "none" is legible
+  background-image: linear-gradient(45deg, var(--card-shadow-color) 25%, transparent 25%, transparent 75%, var(--card-shadow-color) 75%), linear-gradient(45deg, var(--card-shadow-color) 25%, transparent 25%, transparent 75%, var(--card-shadow-color) 75%)
+  background-size: 0.6em 0.6em
+  background-position: 0 0, 0.3em 0.3em
+
+  &:disabled
+    cursor: not-allowed
+    opacity: 0.6
+
+// The palette drops in under the colour field — no popover, so no
+// positioning to go wrong inside the dialog.
+.color-control
+  position: relative
+
+.color-popover
+  position: absolute
+  right: 0
+  z-index: 20
+  margin-top: 0.3em
+  padding: 0.6em
+  border: 1px solid var(--card-shadow-color)
+  border-radius: 4px
+  background: var(--panel-background-color, #252a31)
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4)
+
+.color-swatches
+  display: grid
+  grid-template-columns: repeat(6, 1.5em)
+  gap: 0.35em
+
+.color-swatch
+  width: 1.5em
+  height: 1.5em
+  padding: 0
+  border: 1px solid var(--card-shadow-color)
+  border-radius: 3px
+  cursor: pointer
+
+  &[aria-pressed="true"]
+    outline: 2px solid var(--bp-intent-primary-text-color, #4c90f0)
+    outline-offset: 1px
+
+.color-popover-actions
+  display: flex
+  justify-content: space-between
+  gap: 0.5em
+  margin-top: 0.6em
+
+// The organization's own checkins: a short two-column strip, not a feed.
+// Everything is scaled down from the feed's cards — these are a glance, with
+// the link to the real feed underneath.
+.preview-grid
+  display: grid
+  grid-template-columns: repeat(2, minmax(0, 1fr))
+  gap: 0.75em
+  // Each card keeps its own height: a checkin with no photo is a short card,
+  // not a tall one padded out to match its neighbour.
+  align-items: start
+
+  @media (max-width: 640px)
+    grid-template-columns: minmax(0, 1fr)
+
+// Nested under the grid so the colour outranks Blueprint's `.bp6-dark a`
+// (0,1,1): as a lone class this loses, and the card's text — its note, which
+// is really its title — comes out link-blue. `--text-color` is what the feed's
+// own `.checkin-card-link` uses, so the two match.
+.preview-grid .preview-card
+  display: flex
+  flex-direction: column
+  gap: 0.3em
+  padding: 0.8em 0.9em
+  border: 1px solid var(--card-shadow-color)
+  border-radius: 4px
+  color: var(--text-color)
+  text-decoration: none
+  overflow: hidden
+
+  &:hover, &:focus-visible
+    color: var(--text-color)
+    text-decoration: none
+    background-color: rgba(143, 153, 168, 0.12)
+
+  // A photo that 404s leaves `ReservedImage` holding its square placeholder —
+  // right on the feed, whose masonry measures each card once and can't have
+  // one shrink afterwards, but here it is a card-sized hole. The placeholder
+  // is a bare div (a photo that loaded is an `img`), so this collapses the
+  // dead box and nothing else.
+  div[role="presentation"]
+    display: none
+
+
+.preview-footer
+  display: flex
+  justify-content: center
+  padding: 0.6em 0 0.25em
+
+// "See more" under a capped roster
+.roster-more
+  display: flex
+  justify-content: flex-start
+  padding-top: 0.3em
+
+// Sits beside the role tag, so it matches its box: Blueprint gives both a
+// 30px min-height, and this lines the text padding up with the tag's too.
+.membership-action
+  padding: 6px 10px
