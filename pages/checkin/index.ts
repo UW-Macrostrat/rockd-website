@@ -1,9 +1,10 @@
 import { Card, Icon } from "@blueprintjs/core";
 import hyper from "@macrostrat/hyper";
 import { type ComponentType, useEffect, useState } from "react";
-import { BackButton, Comments, getImageUrl, TruncatedText } from "~/components";
+import { Comments, getImageUrl, TruncatedText } from "~/components";
 import {
   CheckinFooter,
+  organizationBadge,
   PersonByline,
   Rating,
   ReservedImage,
@@ -40,11 +41,15 @@ export function Checkins({ checkin, comments }) {
   return h(ContentPage, { title: "Checkin" }, [
     h("div.checkin-page", [
       h("div.checkin-heading", [
-        // Back to the page before (a feed, a map, the editor), or home when
-        // the checkin was opened directly
-        h(BackButton, { fallback: "/" }),
         // A long title is cut short, with a "…" that shows it all
         h("h1.checkin-title", h(TruncatedText, { text: title })),
+        // The organization sits under the title here rather than in the card
+        // beside the rating: this page has the room, and on a page about one
+        // checkin it reads as part of what the checkin is.
+        h.if(checkin.org_name != null)(
+          "div.checkin-org",
+          organizationBadge(checkin)
+        ),
       ]),
       // The two cards share rows, so the map matches the photo's size and place
       h("div.checkin-overview", [

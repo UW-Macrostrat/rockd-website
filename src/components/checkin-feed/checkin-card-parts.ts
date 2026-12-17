@@ -5,7 +5,7 @@
  * which also renders on the server; the trip cards).
  */
 import { type ReactNode, useState } from "react";
-import { Icon } from "@blueprintjs/core";
+import { Icon, Tag } from "@blueprintjs/core";
 import { LngLatCoords } from "@macrostrat/data-components";
 import { getProfilePicUrl } from "~/components";
 import hyper from "@macrostrat/hyper";
@@ -48,6 +48,21 @@ export function UnratedWarning({ className }: { className?: string } = {}) {
  * zero" — a judgement the author never made — rather than "nobody has rated
  * this". It says so instead, so the author knows there is something to go and
  * fix in the editor. */
+/** Which organization a checkin was shared with, when it was shared with one.
+ * Every checkin response carries `org_name` beside `org_id` — the org feed, a
+ * person's own checkins and a single checkin alike — so this needs no lookup
+ * of its own. Most checkins belong to no organization and get nothing.
+ *
+ * Lives here rather than with the cards because the checkin page builds its
+ * own byline from these pieces, and the badge has to look the same there.
+ */
+export function organizationBadge(data: {
+  org_name?: string | null;
+}): ReactNode {
+  if (data.org_name == null) return null;
+  return h(Tag, { key: "org", minimal: true, icon: "people" }, data.org_name);
+}
+
 export function Rating({ value }: { value?: number | null }) {
   const rating = Number(value);
   if (isUnrated(rating)) {

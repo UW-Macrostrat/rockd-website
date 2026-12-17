@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- On the `/explore` pages, a checkin card's **photo is the way into the
+  checkin**: hovering washes it light grey and shows an open-in-new-tab
+  "Details", replacing the small link under the card. Cards with no photo keep
+  the link, and the other feeds and the StraboSpot page are unchanged.
+- The checkin page shows its organization under the title rather than in the
+  card beside the rating, carries the account menu like the rest of the site,
+  and no longer has a back button.
+- A checkin shared with an organization carries that organization's tag on
+  **every** card, not just the organizations feed: `/explore/mine`, the
+  StraboSpot page, the map sidebars and the checkin's own page. The tag moved
+  into the shared checkin summary, so it looks the same in all of them.
 - **Fixed: the account badge kept its count after requests were processed.**
   It is fetched in the header, which had no way to learn that a page had just
   approved or denied one, so the number sat stale until the next navigation.

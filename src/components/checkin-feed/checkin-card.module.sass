@@ -148,3 +148,40 @@
   flex-direction: row
   align-items: center
   gap: 0.25em
+
+// The photo as the way into the checkin, on the /explore pages: hovering it
+// washes the image light grey and names where it goes. The link reserves the
+// photo's own height rather than adding any, so the masonry's measurement
+// (see `.checkin-photo` above) is unaffected.
+.checkin-photo-link
+  position: relative
+  display: block
+  text-decoration: none
+
+  &:hover, &:focus-visible
+    text-decoration: none
+
+.photo-details-overlay
+  position: absolute
+  inset: 0
+  display: flex
+  align-items: center
+  justify-content: center
+  gap: 0.4em
+  font-size: 0.95em
+  font-weight: 600
+  // Dark text on a light wash, so it reads over a photo of any brightness
+  color: #1c2127
+  background-color: rgba(220, 224, 229, 0.78)
+  opacity: 0
+  transition: opacity 120ms ease-in-out
+  pointer-events: none
+
+.checkin-photo-link:hover .photo-details-overlay,
+.checkin-photo-link:focus-visible .photo-details-overlay
+  opacity: 1
+
+// No fade for anyone who has asked the system to keep motion down
+@media (prefers-reduced-motion: reduce)
+  .photo-details-overlay
+    transition: none
