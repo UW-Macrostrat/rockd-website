@@ -12,6 +12,10 @@
   size, whether or not StraboSpot is linked. The amber ! for a checkin that
   needs resyncing still takes precedence. **Needs the Rockd API deploy that
   returns `origin`** — until then every card shows the ✓ as before.
+- **An account can be created on `/login`** (**Create an account**, or
+  `/login?mode=create-account`) with a name, email and password. It signs the
+  new user in and follows `redirect_uri`, as a login does. Login errors show
+  the API's message rather than its raw JSON.
 
 ## 2.5.0 (2026-12-04)
 
