@@ -19,7 +19,11 @@ import {
 } from "@blueprintjs/core";
 import hyper from "@macrostrat/hyper";
 import { useState } from "react";
-import { useStoredRockdAuth, type RockdLoginPayload } from "~/components/auth";
+import {
+  accountName,
+  useStoredRockdAuth,
+  type RockdLoginPayload,
+} from "~/components/auth";
 // Aliased: this file has its own `JoinRequests` section around it, which
 // handles the loading and error states.
 import { JoinRequests as JoinRequestList } from "~/components/organizations";
@@ -28,32 +32,16 @@ import {
   type OrganizationMembership,
   type PendingRequest,
 } from "~/organizations";
+import { formatDate } from "~/_utils/date";
 import styles from "./dashboard.module.sass";
 
 const h = hyper.styled(styles);
-
-function formatDate(value: string | null | undefined): string {
-  if (value == null) return "";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
-}
-
-function displayName(auth: RockdLoginPayload): string {
-  const { first_name, last_name } = auth.person ?? {};
-  const name = [first_name, last_name].filter(Boolean).join(" ").trim();
-  if (name !== "") return name;
-  return "Your account";
-}
 
 export function DashboardPage() {
   const { checked, auth } = useStoredRockdAuth();
   const token = auth?.token ?? auth?.person?.token ?? null;
   const [refreshKey, setRefreshKey] = useState(0);
+  const [requestErrors, setRequestErrors] = useState<RequestErrors>({});
   const { memberships, requests, error, loading } = useMyMemberships(
     token,
     refreshKey
@@ -92,6 +80,12 @@ export function DashboardPage() {
       loading,
       error,
       onChange: () => setRefreshKey(refreshKey + 1),
+      requestErrors,
+      onRequestError: (organizationId, message) =>
+        setRequestErrors((current) => ({
+          ...current,
+          [organizationId]: message,
+        })),
     }),
     h(Memberships, { memberships, loading }),
     h(Settings, { auth }),
@@ -153,7 +147,7 @@ function AccountSummary({
   return h("header.dashboard-header", [
     h("div.dashboard-identity", [
       h(Icon, { icon: "user", size: 28, "aria-hidden": true }),
-      h("h1.dashboard-name", displayName(auth)),
+      h("h1.dashboard-name", accountName(auth, "Your account")),
       visibility,
     ]),
     h(
@@ -226,12 +220,17 @@ function signInMethod(oauthType: string | null | undefined): string {
 
 // ---- Join requests ----
 
+/** The last failed batch's message, by organization id. */
+type RequestErrors = Record<number, string | null>;
+
 interface JoinRequestsProps {
   requests: PendingRequest[];
   token: string | null;
   loading: boolean;
   error: Error | null;
   onChange(): void;
+  requestErrors: RequestErrors;
+  onRequestError(organizationId: number, message: string | null): void;
 }
 
 /** Everyone waiting on this person, across every organization they
@@ -243,6 +242,8 @@ function JoinRequests({
   loading,
   error,
   onChange,
+  requestErrors,
+  onRequestError,
 }: JoinRequestsProps) {
   if (loading) {
     return h("section.dashboard-section", [
@@ -293,6 +294,8 @@ function JoinRequests({
           })),
           token,
           onChange,
+          error: requestErrors[organization.id] ?? null,
+          onError: (message) => onRequestError(organization.id, message),
           title: h("h3.request-group-title", organization.name),
         })
       )

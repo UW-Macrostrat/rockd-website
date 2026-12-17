@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Fixed: a failed bulk accept or reject of join requests showed no error.**
 - On the `/explore` pages, a checkin card's **photo is the way into the
   checkin**: hovering washes it light grey and shows an open-in-new-tab
   "Details", replacing the small link under the card. Cards with no photo keep

@@ -38,6 +38,7 @@ import { ContentPage } from "~/layouts";
 import {
   leaveOrganization,
   markJoinRequestsChanged,
+  errorMessage,
   OrganizationAPIError,
   removeMember,
   requestMembership,
@@ -50,21 +51,10 @@ import {
   type OrganizationMember,
   type UpdateOrganizationInput,
 } from "~/organizations";
+import { formatDate } from "~/_utils/date";
 import styles from "./organizations.module.sass";
 
 const h = hyper.styled(styles);
-
-/** A date from the API as "March 12, 2019"; empty for anything unparseable. */
-function formatDate(value: string | null): string {
-  if (value == null) return "";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
-}
 
 function displayName(member: OrganizationMember): string {
   const name = [member.first_name, member.last_name]
@@ -96,6 +86,7 @@ export function OrganizationPage({ id }: OrganizationPageProps) {
 
   const reload = () => setRefreshKey(refreshKey + 1);
   const [editing, setEditing] = useState(false);
+  const [requestError, setRequestError] = useState<string | null>(null);
 
   // The header trail takes the name from `ContentPage`, but the browser tab
   // takes it from the `title` config — a static "Organization", since only
@@ -172,6 +163,8 @@ export function OrganizationPage({ id }: OrganizationPageProps) {
       token,
       viewerId,
       onChange: reload,
+      requestError,
+      onRequestError: setRequestError,
     }),
     h.if(canSeeInside(organization))(CheckinPreview, { organization, token }),
     ]),
@@ -337,9 +330,7 @@ function EditDialog({
       onSaved();
       onClose();
     } catch (caught) {
-      let message = "Something went wrong. Please try again.";
-      if (caught instanceof OrganizationAPIError) message = caught.message;
-      setError(message);
+      setError(errorMessage(caught));
     }
     setBusy(false);
   }
@@ -503,9 +494,7 @@ function MembershipPanel({
       await action();
       onChange();
     } catch (caught) {
-      let message = "Something went wrong. Please try again.";
-      if (caught instanceof OrganizationAPIError) message = caught.message;
-      setError(message);
+      setError(errorMessage(caught));
     }
     setBusy(false);
   }
@@ -829,6 +818,9 @@ interface RosterProps {
    * — leaving is the Leave button up in the membership panel. */
   viewerId: number | null;
   onChange(): void;
+  /** See `JoinRequestsProps.error`. */
+  requestError: string | null;
+  onRequestError(error: string | null): void;
 }
 
 /** The people in the organization, with the pending requests above them when
@@ -840,6 +832,8 @@ function Roster({
   token,
   viewerId,
   onChange,
+  requestError,
+  onRequestError,
 }: RosterProps) {
   const [showAll, setShowAll] = useState(false);
   const isAdmin = organization.role === "admin";
@@ -857,6 +851,8 @@ function Roster({
         })),
         token,
         onChange,
+        error: requestError,
+        onError: onRequestError,
         // No organization name on the rows here: the heading already says it.
         title: h("h2.section-title", `Join requests (${pending.length})`),
       })
@@ -953,9 +949,7 @@ function MemberRow({
       await removeMember(organizationId, member.person_id, token!);
       onChange();
     } catch (caught) {
-      let message = "Something went wrong. Please try again.";
-      if (caught instanceof OrganizationAPIError) message = caught.message;
-      setError(message);
+      setError(errorMessage(caught));
     }
     setBusy(false);
     setConfirming(false);
@@ -1039,6 +1033,10 @@ export interface JoinRequestsProps {
   items: JoinRequestItem[];
   token: string | null;
   onChange(): void;
+  /** What went wrong with the last batch. Held by the page, because `onChange`
+   * reloads it and this list unmounts while that happens. */
+  error: string | null;
+  onError(error: string | null): void;
   /** The section's heading, built by the caller so each page keeps its own
    * styles — a class from this module would not match theirs. */
   title: ReactNode;
@@ -1060,13 +1058,14 @@ export function JoinRequests({
   items,
   token,
   onChange,
+  error,
+  onError,
   title,
   note = null,
 }: JoinRequestsProps) {
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<null | "accept" | "reject">(null);
-  const [error, setError] = useState<string | null>(null);
 
   function toggle(key: string) {
     setSelected((current) => {
@@ -1080,13 +1079,13 @@ export function JoinRequests({
   function stopSelecting() {
     setSelecting(false);
     setSelected(new Set());
-    setError(null);
+    onError(null);
   }
 
   async function apply(action: "accept" | "reject") {
     if (token == null || selected.size === 0) return;
     setBusy(action);
-    setError(null);
+    onError(null);
     const attempted = selected.size;
     const failures: string[] = [];
     for (const item of items) {
@@ -1099,15 +1098,14 @@ export function JoinRequests({
           await removeMember(organizationId, member.person_id, token);
         }
       } catch (caught) {
-        let message = "could not be updated";
-        if (caught instanceof OrganizationAPIError) message = caught.message;
-        failures.push(`${displayName(member)} (${message})`);
+        const reason = errorMessage(caught, "could not be updated");
+        failures.push(`${displayName(member)} (${reason})`);
       }
     }
     setBusy(null);
     setSelected(new Set());
     if (failures.length > 0) {
-      setError(
+      onError(
         `${failures.length} of ${attempted} failed: ${failures.join(", ")}`
       );
     } else {
@@ -1128,7 +1126,11 @@ export function JoinRequests({
       organizationId: item.organizationId,
       organizationName: item.organizationName,
       token,
-      onChange,
+      // Handling a request by itself puts an earlier batch's failure behind it
+      onChange: () => {
+        onError(null);
+        onChange();
+      },
     })
   );
   if (selecting) {
@@ -1206,7 +1208,7 @@ export function JoinRequests({
   return h([
     h("div.section-heading", { key: "heading" }, [title, toolbar]),
     h.if(note != null)("div", { key: "note" }, note),
-    h.if(errorCallout != null)("div", { key: "error" }, errorCallout),
+    h.if(errorCallout != null)("div.request-error", { key: "error" }, errorCallout),
     h("ul.member-list", { key: "rows" }, rows),
   ]);
 }
@@ -1292,9 +1294,7 @@ export function JoinRequestRow({
       markJoinRequestsChanged();
       onChange();
     } catch (caught) {
-      let message = "That didn't work. Please try again.";
-      if (caught instanceof OrganizationAPIError) message = caught.message;
-      setError(message);
+      setError(errorMessage(caught, "That didn't work. Please try again."));
       setBusy(false);
     }
   }

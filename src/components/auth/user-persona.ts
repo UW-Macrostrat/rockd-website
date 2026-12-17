@@ -66,7 +66,7 @@ export function UserPersona({
   let title = "Not signed in";
   if (auth != null) {
     icon = "user";
-    text = displayName(auth);
+    text = accountName(auth);
     title = `Signed in as ${text}`;
   }
   if (pendingCount > 0) {
@@ -219,7 +219,7 @@ function SignedInPanel({
         h(Icon, { icon: "user", size: 20 }),
         h("div.user-panel-identity", [
           h("div.user-panel-name", [
-            displayName(auth),
+            accountName(auth),
             h(RequestBadge, { count: pendingCount }),
           ]),
         ]),
@@ -260,9 +260,13 @@ function SignedInPanel({
   ]);
 }
 
-function displayName(auth: RockdLoginPayload): string {
+/** The signed-in person's name, or the fallback when the login has none. */
+export function accountName(
+  auth: RockdLoginPayload,
+  fallback = "Signed in"
+): string {
   const { first_name, last_name } = auth.person ?? {};
   const name = [first_name, last_name].filter(Boolean).join(" ").trim();
   if (name !== "") return name;
-  return "Signed in";
+  return fallback;
 }

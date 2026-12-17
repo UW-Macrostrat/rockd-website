@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { OrganizationForm } from "~/components/organizations";
 import {
   createOrganization,
-  OrganizationAPIError,
+  errorMessage,
   type CreateOrganizationInput,
 } from "~/organizations";
 import { getStoredRockdToken } from "~/components/auth";
@@ -35,9 +35,12 @@ export function Page() {
       const created = encodeURIComponent(organization.name);
       window.location.assign(`/orgs?created=${created}`);
     } catch (error) {
-      let message = "Something went wrong while creating the organization.";
-      if (error instanceof OrganizationAPIError) message = error.message;
-      setSubmitError(message);
+      setSubmitError(
+        errorMessage(
+          error,
+          "Something went wrong while creating the organization."
+        )
+      );
       setSubmitting(false);
     }
   }
