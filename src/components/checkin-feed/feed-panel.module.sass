@@ -34,6 +34,22 @@
   padding-left: 0
   padding-right: 0
   background-color: transparent
+
+// Search and Sort alone leave room to spare, but the orgs feed also puts the
+// tabs, an organization picker and "Show in map" at the toolbar's end, which
+// together run past the page. The end controls are fixed-size and all needed,
+// so the search group is what gives: it shrinks to fit rather than pushing
+// them onto a second row. `min-width: 0` is what lets it — a flex item will
+// not shrink past its content's width without it. Same attribute match as
+// above, and the same reason: data-sheet hashes its class names.
+.checkin-feed-panel [class*="data-panel-toolbar"]
+  flex-wrap: nowrap
+
+.checkin-feed-panel [class*="toolbar-group"]
+  min-width: 0
+
+  [class*="input-group"], [class*="control-group"]
+    min-width: 0
   box-shadow: none
   pointer-events: none
 

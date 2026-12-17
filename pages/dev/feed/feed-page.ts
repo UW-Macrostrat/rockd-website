@@ -40,6 +40,11 @@ import {
 } from "~/components/checkin-feed";
 import { locationAtom } from "~/_utils/url-atoms";
 import { useStoredRockdAuth } from "~/components/auth";
+import {
+  OrgScopePicker,
+  orgScopeAtom,
+  type OrgScope,
+} from "~/components/organizations";
 import { type Center, NearbyMap } from "./nearby-map";
 import h from "./feed-page.module.sass";
 
@@ -183,21 +188,22 @@ function MineFeed() {
  * the signed-out version of the feed and then have it replaced. */
 function OrgsFeed() {
   const auth = useStoredAuth();
-  const orgId = useAtomValue(orgIdAtom);
+  const [orgId, setOrgId] = useAtom(orgScopeAtom);
 
   if (!auth.checked) return h(Spinner, { className: "feed-spinner" });
 
-  return h(Feed, { feedType: "orgs", token: auth.token, orgId });
+  return h(Feed, {
+    feedType: "orgs",
+    token: auth.token,
+    orgId,
+    // Beside the tabs: which organization this feed is showing.
+    scopePicker: h(OrgScopePicker, {
+      value: orgId,
+      onChange: setOrgId,
+      token: auth.token,
+    }),
+  });
 }
-
-/** `?org_id=` narrows the feed to one organization — how an organization's own
- * page links to its checkins. Absent means every organization at once, which
- * is what the tab itself shows. */
-const orgIdAtom = atom((get): number | "all" => {
-  const raw = get(locationAtom).searchParams?.get("org_id");
-  if (raw == null || !/^\d+$/.test(raw)) return "all";
-  return parseInt(raw, 10);
-});
 
 /** The Rockd JWT + person the login flow leaves in `localStorage`. */
 function useStoredAuth() {
@@ -223,6 +229,8 @@ interface FeedProps {
   aside?: ReactNode;
   /** Rendered instead of the list, when the feed can't be fetched yet. */
   placeholder?: ReactNode;
+  /** The orgs feed's organization picker, shown beside the tabs. */
+  scopePicker?: ReactNode;
 }
 
 function Feed({
@@ -233,13 +241,20 @@ function Feed({
   orgId = "all",
   aside = null,
   placeholder = null,
+  scopePicker = null,
 }: FeedProps) {
-  const tabs = h(FeedTabs, { feedType });
+  // The tabs, then this feed's own controls: the organization picker on the
+  // orgs feed, and "Show in map" on every feed that has a map to show.
+  const tabs = h("div.feed-tools", [
+    h(FeedTabs, { feedType }),
+    scopePicker,
+    h(ShowInMapButton, { feedType, orgId }),
+  ]);
 
   // The tabs sit at the right end of the feed's search row; with no feed yet
   // (a prompt instead), they keep a row of their own, right-aligned the same
   let body = placeholder;
-  let tabsRow = h("div.feed-tabs-row", tabs);
+  let tabsRow: ReactNode = h("div.feed-tabs-row", tabs);
   // With no feed yet, the aside keeps a row of its own above the prompt (the
   // map is how a center gets picked); with one, it moves into the list
   let asideRow = null;
@@ -279,6 +294,34 @@ function Feed({
       h("div.feed-body", body),
     ]),
   ]);
+}
+
+/** The map that matches the feed you are reading.
+ *
+ * Every feed has one except Nearby, which is already defined by a point on a
+ * map — it sends you to the same explore map the All feed does, since there
+ * is no "nearby" map page of its own to carry the centre into.
+ */
+function ShowInMapButton({
+  feedType,
+  orgId,
+}: {
+  feedType: FeedType;
+  orgId: OrgScope;
+}) {
+  let href = "/explore";
+  if (feedType === "mine") href = "/explore/mine";
+  if (feedType === "orgs") {
+    href = "/explore/orgs";
+    // Carry the chosen organization across, so the map opens on the same feed.
+    if (orgId !== "all") href += `?org_id=${orgId}`;
+  }
+
+  return h(
+    AnchorButton,
+    { href, icon: "map", outlined: true, small: true, className: "show-in-map" },
+    "Show in map"
+  );
 }
 
 /** The feed is the route, so the switcher is links — which also means each feed
