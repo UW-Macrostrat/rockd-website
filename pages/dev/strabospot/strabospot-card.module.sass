@@ -1,0 +1,19 @@
+// The card's header row (its first child) wraps here: with a StraboSpot status
+// after the rating and organization, it can be wider than the sidebar
+.card > :first-child
+  flex-wrap: wrap
+  row-gap: 0.3em
+
+// What StraboSpot has of it: "via Strabospot", or the sent ✓ and its link. At
+// the row's right end, also when wrapped onto a line of its own
+.status
+  display: flex
+  align-items: center
+  gap: 0.4em
+  flex: 0 0 auto
+  margin-left: auto
+  white-space: nowrap
+  font-size: 0.85em
+
+.origin
+  color: var(--text-subtle-color)

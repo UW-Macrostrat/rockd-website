@@ -122,10 +122,17 @@
   checkin's own photo still can only be replaced. **Needs the matching Rockd
   API deploy** — an older API ignores the removal and keeps the photo.
 - On the StraboSpot page, a checkin created in StraboSpot (`origin` =
-  `Strabospot`) shows StraboSpot's logo in place of the green ✓, at the same
-  size, whether or not StraboSpot is linked. The amber ! for a checkin that
-  needs resyncing still takes precedence. **Needs the Rockd API deploy that
-  returns `origin`** — until then every card shows the ✓ as before.
+  `Strabospot`) reads "via Strabospot" in place of the green ✓, whether or not
+  StraboSpot is linked. **Needs the Rockd API deploy that returns `origin`** —
+  until then every card shows the ✓ as before.
+- A checkin created in StraboSpot and since edited gets the amber ! and
+  **Resync**, like an edited Rockd checkin. Resyncing (or selecting and sending
+  it) updates the spot it came from, by its `spot_id` and in its own dataset,
+  keeping what Rockd doesn't hold, such as samples. **Fixed:** sending one
+  made a second spot, and pointed the checkin at that one.
+- On the StraboSpot page, a sent checkin's green ✓ has a **View in Strabospot**
+  link beside it, opening the dataset it was sent to in a new tab (the same
+  link as the results dialog's "Open my field data").
 
 ## 2.5.0 (2026-12-04)
 

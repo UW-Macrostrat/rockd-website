@@ -20,22 +20,25 @@ import {
   editedSinceSync,
   getStoredPhotoFailures,
   getStoredSyncedAt,
-  getStrabospotDatasetId,
+  getStrabospotFieldDataURL,
   type PhotoFailures,
   resyncStrabospotPhotos,
   ROCKD_GREEN,
   saveStoredPhotoFailures,
   saveStoredSyncedAt,
-  sendCheckinsToStrabospotDataset,
   STRABOSPOT_LOGO_URL,
 } from "./strabospot-integration";
+import { sendCheckinsToStrabospot } from "./strabospot-spot-update";
 import { getStoredRockdToken } from "~/components/auth";
 // The API module alone, not the editor's whole barrel (EXIF, drafts, sync)
 import { fetchCheckin } from "~/checkin-editor/api";
 import dialogStyles from "./send-results-dialog.module.sass";
+import cardStyles from "./strabospot-card.module.sass";
 
 // The results dialog's own classes
 const s = hyper.styled(dialogStyles);
+// A card's StraboSpot status
+const c = hyper.styled(cardStyles);
 
 // The list fills the sidebar, with the selection controls under it
 const listLayoutStyle = {
@@ -69,17 +72,6 @@ const sentBadgeStyle = {
   border: `1px solid ${ROCKD_GREEN.dark}`,
   boxShadow:
     "inset 0 2px 4px rgba(16,53,29,0.2), inset 0 -1px 0 rgba(255,255,255,0.35), 0 1px 4px rgba(0,0,0,0.2)",
-};
-
-// Created in StraboSpot: its logo, a touch smaller than the sent badge
-const strabospotOriginBadgeStyle = {
-  flex: "0 0 auto",
-  width: "17px",
-  height: "17px",
-  borderRadius: "999px",
-  objectFit: "cover" as const,
-  display: "block",
-  boxShadow: "0 1px 4px rgba(0,0,0,0.2)",
 };
 
 const sentBadgeCheckStyle = {
@@ -171,6 +163,8 @@ export function FeatureDetails({ isStrabospotSynced, personId }) {
   const [isSending, setIsSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const [lastSentCount, setLastSentCount] = useState<number | null>(null);
+  // Where the last send went, when not to Rockd's own dataset
+  const [lastDatasetId, setLastDatasetId] = useState<number | undefined>();
   const [showSuccessDialog, setShowSuccessDialog] = useState(false);
   const [lastImageFailedIds, setLastImageFailedIds] = useState<number[]>([]);
   const [lastFailedCheckins, setLastFailedCheckins] = useState<
@@ -209,10 +203,7 @@ export function FeatureDetails({ isStrabospotSynced, personId }) {
     }
 
     // Sends to StraboSpot and persists spot_id to the Rockd DB in one step.
-    const response = await sendCheckinsToStrabospotDataset(
-      checkins,
-      rockdToken
-    );
+    const response = await sendCheckinsToStrabospot(checkins, rockdToken);
 
     const sentIds: number[] = (response?.sentCheckinIds ?? []).map(Number);
     const imageFailedIds: number[] = (
@@ -229,6 +220,7 @@ export function FeatureDetails({ isStrabospotSynced, personId }) {
     setLastSentCount(sentIds.length);
     setLastImageFailedIds(imageFailedIds);
     setLastFailedCheckins(failedCheckins);
+    setLastDatasetId(response?.datasetId);
 
     setLocalSentIds((prev) => {
       const next = new Set(prev);
@@ -439,6 +431,7 @@ export function FeatureDetails({ isStrabospotSynced, personId }) {
         sentCount: lastSentCount,
         imageFailedIds: lastImageFailedIds,
         failedCheckins: lastFailedCheckins,
+        datasetId: lastDatasetId,
       }),
     ])
   );
@@ -452,9 +445,9 @@ function StrabospotCheckinContent({ data }: { data: Checkin }) {
   const id = data.checkin_id;
   const sent = isSent(data, selection.sentIds);
   // Edited in Rockd after its last sync from this browser
-  const edited =
-    sent && editedSinceSync(data.updated, selection.syncedAt[String(id)]);
+  const edited = sent && editedSinceSync(data, selection.syncedAt[String(id)]);
   const photosFailed = sent && selection.photoFailures.has(id);
+  const fromStrabospot = data.origin === "Strabospot";
   const selectable = selection.selectionMode;
   const isSelected = selectable && selection.selected.has(id);
 
@@ -468,7 +461,7 @@ function StrabospotCheckinContent({ data }: { data: Checkin }) {
   let resyncRow = null;
   let flagTitle: string | null = null;
   if (edited) {
-    flagTitle = "Edited since it was sent to StraboSpot";
+    flagTitle = "Edited since it was last in sync with StraboSpot";
     resyncRow = {
       label: "Edited since last sync",
       onResync: () => selection.resyncEdited([id]),
@@ -482,8 +475,8 @@ function StrabospotCheckinContent({ data }: { data: Checkin }) {
   }
 
   // Sits after the star rating in the card's header row: an amber ! when it
-  // needs resyncing, StraboSpot's logo when it was created there, or ✓ once
-  // sent
+  // needs resyncing, or ✓ and a link to StraboSpot once sent. One created in
+  // StraboSpot always reads "via Strabospot", after its ! if it has one
   let badge = null;
   if (selection.isSynced && flagTitle != null) {
     badge = h(
@@ -491,22 +484,18 @@ function StrabospotCheckinContent({ data }: { data: Checkin }) {
       { style: photoFailedBadgeStyle, title: flagTitle },
       h("span", { style: photoFailedBadgeMarkStyle }, "!")
     );
-  } else if (data.origin === "Strabospot") {
-    badge = h("img", {
-      src: STRABOSPOT_LOGO_URL,
-      alt: "StraboSpot",
-      title: "Created in StraboSpot",
-      style: strabospotOriginBadgeStyle,
-    });
-  } else if (selection.isSynced && sent) {
-    badge = h(
-      "div",
-      { style: sentBadgeStyle, title: "Sent to StraboSpot" },
-      h("span", { style: sentBadgeCheckStyle }, "✓")
-    );
+  } else if (selection.isSynced && sent && !fromStrabospot) {
+    badge = h(SentStatus);
+  }
+  if (fromStrabospot) {
+    badge = c("div.status", [
+      badge,
+      c("span.origin", { title: "Created in StraboSpot" }, "via Strabospot"),
+    ]);
   }
 
-  return h(MapCheckinCardBody, { data, onActivate, badge }, [
+  const className = cardStyles["card"];
+  return h(MapCheckinCardBody, { data, onActivate, badge, className }, [
     h.if(selection.isSynced && resyncRow != null && !selection.selectionMode)(
       ResyncRow,
       {
@@ -516,6 +505,28 @@ function StrabospotCheckinContent({ data }: { data: Checkin }) {
       }
     ),
     h.if(isSelected)("div", { key: "selected", style: selectedOverlayStyle }),
+  ]);
+}
+
+/** A sent checkin's ✓, with a link to the StraboSpot dataset it's in */
+function SentStatus() {
+  return c("div.status", [
+    h(
+      "div",
+      { style: sentBadgeStyle, title: "Sent to StraboSpot" },
+      h("span", { style: sentBadgeCheckStyle }, "✓")
+    ),
+    h(
+      "a",
+      {
+        href: getStrabospotFieldDataURL(),
+        target: "_blank",
+        rel: "noopener noreferrer",
+        // Only opens StraboSpot; the card's own click moves the map or selects
+        onClick: (e) => e.stopPropagation(),
+      },
+      "View in Strabospot"
+    ),
   ]);
 }
 
@@ -677,13 +688,8 @@ function SendResultsDialog({
   sentCount,
   imageFailedIds,
   failedCheckins,
+  datasetId,
 }) {
-  const datasetId = getStrabospotDatasetId();
-  let fieldDataURL = "https://strabospot.org/fieldland/";
-  if (datasetId != null) {
-    fieldDataURL = `https://strabospot.org/StraboFieldDatasetDetail/?dataset_id=${datasetId}`;
-  }
-
   let summary = `${sentCount ?? 0} checkins sent`;
   if (sentCount === 1) summary = "1 checkin sent";
 
@@ -758,7 +764,7 @@ function SendResultsDialog({
               h(
                 AnchorButton,
                 {
-                  href: fieldDataURL,
+                  href: getStrabospotFieldDataURL(datasetId),
                   target: "_blank",
                   rel: "noopener noreferrer",
                   minimal: true,
