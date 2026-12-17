@@ -141,3 +141,17 @@
 
 .setting-value
   flex: 0 0 auto
+
+// One block of join requests per organization: its name, the Select requests
+// button beside it, and that organization's own pending rows underneath.
+// `.dashboard-section` packs its children to the start, so the block has to
+// claim the width itself.
+.request-group
+  align-self: stretch
+  width: 100%
+
+.request-group-title
+  margin: 0
+  font-size: 0.95em
+  font-weight: 600
+  color: var(--text-subtle-color)

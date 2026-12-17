@@ -20,7 +20,9 @@ import {
 import hyper from "@macrostrat/hyper";
 import { useState } from "react";
 import { useStoredRockdAuth, type RockdLoginPayload } from "~/components/auth";
-import { JoinRequestRow } from "~/components/organizations";
+// Aliased: this file has its own `JoinRequests` section around it, which
+// handles the loading and error states.
+import { JoinRequests as JoinRequestList } from "~/components/organizations";
 import {
   useMyMemberships,
   type OrganizationMembership,
@@ -265,29 +267,57 @@ function JoinRequests({
 
   if (requests.length === 0) return null;
 
+  // One block per organization, each with its own Select requests: a batch is
+  // approved against one organization at a time, and grouping is what makes
+  // "select all" mean something you would actually want. The rows drop the
+  // organization name, since the block's heading already carries it.
+  const groups = groupByOrganization(requests);
+
   return h("section.dashboard-section", [
     h("h2.section-title", [
       "Join requests ",
-      h(Tag, { intent: "primary", round: true }, String(requests.length)),
+      h(Tag, { intent: "danger", round: true }, String(requests.length)),
     ]),
     h(
       "p.section-note",
       "People who have asked to join an organization you administer."
     ),
-    h(
-      "ul.member-list",
-      requests.map(({ organization, member }) =>
-        h(JoinRequestRow, {
-          key: `${organization.id}-${member.person_id}`,
-          member,
-          organizationId: organization.id,
-          organizationName: organization.name,
+    ...groups.map(({ organization, members }) =>
+      h(
+        "div.request-group",
+        { key: organization.id },
+        h(JoinRequestList, {
+          items: members.map((member) => ({
+            member,
+            organizationId: organization.id,
+          })),
           token,
           onChange,
+          title: h("h3.request-group-title", organization.name),
         })
       )
     ),
   ]);
+}
+
+interface RequestGroup {
+  organization: PendingRequest["organization"];
+  members: PendingRequest["member"][];
+}
+
+/** Pending requests gathered by organization, each organization keeping the
+ * position of its first request so the order is stable between reloads. */
+function groupByOrganization(requests: PendingRequest[]): RequestGroup[] {
+  const groups = new Map<number, RequestGroup>();
+  for (const { organization, member } of requests) {
+    let group = groups.get(organization.id);
+    if (group == null) {
+      group = { organization, members: [] };
+      groups.set(organization.id, group);
+    }
+    group.members.push(member);
+  }
+  return [...groups.values()];
 }
 
 // ---- Organizations ----

@@ -37,6 +37,7 @@ import { useStoredRockdAuth } from "~/components/auth";
 import { ContentPage } from "~/layouts";
 import {
   leaveOrganization,
+  markJoinRequestsChanged,
   OrganizationAPIError,
   removeMember,
   requestMembership,
@@ -847,12 +848,19 @@ function Roster({
 
   let requests = null;
   if (isAdmin && pending.length > 0) {
-    requests = h(JoinRequests, {
-      pending,
-      organizationId: organization.id,
-      token,
-      onChange,
-    });
+    requests = h(
+      "section.roster-section",
+      h(JoinRequests, {
+        items: pending.map((member) => ({
+          member,
+          organizationId: organization.id,
+        })),
+        token,
+        onChange,
+        // No organization name on the rows here: the heading already says it.
+        title: h("h2.section-title", `Join requests (${pending.length})`),
+      })
+    );
   }
 
   // A long roster shouldn't push the rest of the page down, so only the first
@@ -1014,27 +1022,57 @@ function MemberRow({
  * expected and reported — whatever succeeded stays done, and the list reloads
  * to show what is left.
  */
-function JoinRequests({
-  pending,
-  organizationId,
-  token,
-  onChange,
-}: {
-  pending: OrganizationMember[];
+export interface JoinRequestItem {
+  member: OrganizationMember;
   organizationId: number;
+  /** Shown after the name where the list spans organizations. */
+  organizationName?: string;
+}
+
+/** Identifies a request across organizations: the same person can be waiting
+ * on two of them at once, so `person_id` alone would conflate the rows. */
+function itemKey({ member, organizationId }: JoinRequestItem): string {
+  return `${organizationId}:${member.person_id}`;
+}
+
+export interface JoinRequestsProps {
+  items: JoinRequestItem[];
   token: string | null;
   onChange(): void;
-}) {
+  /** The section's heading, built by the caller so each page keeps its own
+   * styles — a class from this module would not match theirs. */
+  title: ReactNode;
+  /** Optional line under the heading, above the list. Same reason as `title`:
+   * the caller builds it with its own styles. */
+  note?: ReactNode;
+}
+
+/**
+ * The join requests waiting on you, with the bulk controls.
+ *
+ * Renders the heading row, any error, and the list — but not the section
+ * around them, which each page supplies with its own class. Used by an
+ * organization's roster and by the dashboard's cross-organization list, so
+ * every row carries the organization it belongs to rather than the component
+ * assuming one.
+ */
+export function JoinRequests({
+  items,
+  token,
+  onChange,
+  title,
+  note = null,
+}: JoinRequestsProps) {
   const [selecting, setSelecting] = useState(false);
-  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<null | "accept" | "reject">(null);
   const [error, setError] = useState<string | null>(null);
 
-  function toggle(personId: number) {
+  function toggle(key: string) {
     setSelected((current) => {
       const next = new Set(current);
-      if (next.has(personId)) next.delete(personId);
-      else next.add(personId);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
       return next;
     });
   }
@@ -1049,9 +1087,11 @@ function JoinRequests({
     if (token == null || selected.size === 0) return;
     setBusy(action);
     setError(null);
+    const attempted = selected.size;
     const failures: string[] = [];
-    for (const member of pending) {
-      if (!selected.has(member.person_id)) continue;
+    for (const item of items) {
+      if (!selected.has(itemKey(item))) continue;
+      const { member, organizationId } = item;
       try {
         if (action === "accept") {
           await setMemberRole(organizationId, member.person_id, "member", token);
@@ -1067,32 +1107,39 @@ function JoinRequests({
     setBusy(null);
     setSelected(new Set());
     if (failures.length > 0) {
-      setError(`${failures.length} of ${selected.size} failed: ${failures.join(", ")}`);
+      setError(
+        `${failures.length} of ${attempted} failed: ${failures.join(", ")}`
+      );
     } else {
       setSelecting(false);
     }
+    // Partial failure still processed the rest, so this is keyed on anything
+    // having succeeded rather than on the batch being clean.
+    if (failures.length < attempted) markJoinRequestsChanged();
     onChange();
   }
 
-  const allSelected = selected.size === pending.length && pending.length > 0;
+  const allSelected = selected.size === items.length && items.length > 0;
 
-  let rows: ReactNode[] = pending.map((member) =>
+  let rows: ReactNode[] = items.map((item) =>
     h(JoinRequestRow, {
-      key: member.person_id,
-      member,
-      organizationId,
+      key: itemKey(item),
+      member: item.member,
+      organizationId: item.organizationId,
+      organizationName: item.organizationName,
       token,
       onChange,
     })
   );
   if (selecting) {
-    rows = pending.map((member) =>
+    rows = items.map((item) =>
       h(SelectableRequestRow, {
-        key: member.person_id,
-        member,
-        checked: selected.has(member.person_id),
+        key: itemKey(item),
+        member: item.member,
+        organizationName: item.organizationName,
+        checked: selected.has(itemKey(item)),
         disabled: busy != null,
-        onToggle: () => toggle(member.person_id),
+        onToggle: () => toggle(itemKey(item)),
       })
     );
   }
@@ -1103,16 +1150,24 @@ function JoinRequests({
     "Select requests"
   );
   if (selecting) {
+    // With nothing ticked the box's job is to select all, so it says so —
+    // "0 selected" described the state but not the action. Once there is a
+    // selection the count is the more useful thing to show.
+    let selectAllLabel = "Select all";
+    if (selected.size > 0 && !allSelected) {
+      selectAllLabel = `${selected.size} of ${items.length} selected`;
+    } else if (allSelected) {
+      selectAllLabel = `All ${items.length} selected`;
+    }
+
     toolbar = h("div.request-toolbar", [
       h(Checkbox, {
         checked: allSelected,
         indeterminate: selected.size > 0 && !allSelected,
         disabled: busy != null,
-        label: `${selected.size} selected`,
+        label: selectAllLabel,
         onChange: () =>
-          setSelected(
-            allSelected ? new Set() : new Set(pending.map((m) => m.person_id))
-          ),
+          setSelected(allSelected ? new Set() : new Set(items.map(itemKey))),
       }),
       h("span.toolbar-spacer"),
       h(
@@ -1148,13 +1203,11 @@ function JoinRequests({
     errorCallout = h(Callout, { intent: "warning", role: "alert" }, error);
   }
 
-  return h("section.roster-section", [
-    h("div.section-heading", [
-      h("h2.section-title", `Join requests (${pending.length})`),
-      toolbar,
-    ]),
-    errorCallout,
-    h("ul.member-list", rows),
+  return h([
+    h("div.section-heading", { key: "heading" }, [title, toolbar]),
+    h.if(note != null)("div", { key: "note" }, note),
+    h.if(errorCallout != null)("div", { key: "error" }, errorCallout),
+    h("ul.member-list", { key: "rows" }, rows),
   ]);
 }
 
@@ -1163,24 +1216,40 @@ function JoinRequests({
  * small target. */
 function SelectableRequestRow({
   member,
+  organizationName,
   checked,
   disabled,
   onToggle,
 }: {
   member: OrganizationMember;
+  organizationName?: string;
   checked: boolean;
   disabled: boolean;
   onToggle(): void;
 }) {
   let className = "member-row request-row selectable-row";
   if (checked) className += " is-selected";
+
+  // Which organization, where the list spans more than one — without it two
+  // requests from the same person are indistinguishable while selecting.
+  let target = null;
+  if (organizationName != null) {
+    target = h("span.member-target", [
+      h(Icon, { icon: "arrow-right", size: 12, "aria-hidden": true }),
+      organizationName,
+    ]);
+  }
+
   return h("li", { className }, [
     h(Checkbox, {
       checked,
       disabled,
       onChange: onToggle,
       className: "request-checkbox",
-      labelElement: h("span.member-name", displayName(member)),
+      labelElement: h("span.member-label", [
+        h("span.member-name", displayName(member)),
+        target,
+      ]),
     }),
   ]);
 }
@@ -1218,6 +1287,9 @@ export function JoinRequestRow({
     try {
       await action();
       setConfirming(false);
+      // The row is gone from this list now; the account badge is in the
+      // header and has no other way to find that out.
+      markJoinRequestsChanged();
       onChange();
     } catch (caught) {
       let message = "That didn't work. Please try again.";

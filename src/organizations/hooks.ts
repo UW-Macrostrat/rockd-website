@@ -1,3 +1,4 @@
+import { atom, getDefaultStore, useAtomValue } from "jotai";
 import { useEffect, useState } from "react";
 import {
   getOrganization,
@@ -125,6 +126,30 @@ export function useOrganization(
   }, [id, token, refreshKey]);
 
   return state;
+}
+
+// ---- Processed-request signal ----
+// A counter in jotai's default store, bumped whenever a join request is
+// approved or denied. The account button's badge is rendered in the header,
+// far from the page doing the processing and with no way to know a request
+// just went away — without this it keeps the count it fetched on load until
+// the next navigation.
+//
+// The default store on purpose, for the same reason the sign-in state uses
+// it: a page's own jotai `Provider` must not scope it away from the header.
+
+const joinRequestsVersionAtom = atom(0);
+
+/** Tell anything showing a count of join requests to fetch again. Call after
+ * a request is approved or denied. */
+export function markJoinRequestsChanged() {
+  const store = getDefaultStore();
+  store.set(joinRequestsVersionAtom, store.get(joinRequestsVersionAtom) + 1);
+}
+
+/** Bumped each time a request is processed; pass it as a hook's refresh key. */
+export function useJoinRequestsVersion(): number {
+  return useAtomValue(joinRequestsVersionAtom, { store: getDefaultStore() });
 }
 
 /** Someone waiting on the signed-in person to approve them. */

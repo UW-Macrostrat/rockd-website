@@ -67,3 +67,52 @@
 
     &:active, &:global(.bp6-intent-danger):active
       background-color: rgba(143, 153, 168, 0.28)
+
+// Join requests waiting on you. It follows the name inline rather than riding
+// the button's corner — pinned there it sat on top of the last letters, and
+// padding to clear it only works for one name length. Inline, the button
+// simply gets wider.
+//
+// A pill, since it holds a bell and the count side by side — the bell says
+// what kind of thing is waiting, the number says how many. The same in the
+// panel as on the button.
+.request-badge
+  display: inline-flex
+  align-items: center
+  justify-content: center
+  flex: none
+  gap: 0.25em
+  min-width: 1.5em
+  height: 1.5em
+  padding: 0 0.45em
+  border-radius: 1em
+  background-color: var(--pz-intent-danger, #db3737)
+  color: #fff
+  font-size: 0.7rem
+  font-weight: 600
+  line-height: 1
+
+  :global(.bp6-icon)
+    color: #fff
+
+.request-count
+  // The digits keep their own line box, so the bell cannot shift them
+  display: block
+  line-height: 1
+
+.user-persona .request-badge
+  margin-left: 0.5em
+
+// Beside the name in the panel, on the same line
+.user-panel-name
+  display: flex
+  align-items: center
+  gap: 0.5em
+
+  // An optical nudge, not a geometric fix: the pill already centres on the
+  // name's line box and cap band to within half a pixel, but beside 20px
+  // semibold text it reads a touch low. One pixel, so it stays a correction
+  // and not a new misalignment.
+  .request-badge
+    position: relative
+    top: -1px

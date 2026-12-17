@@ -7,6 +7,7 @@ import {
 } from "@blueprintjs/core";
 import hyper from "@macrostrat/hyper";
 import classNames from "classnames";
+import { useJoinRequestsVersion, useMyMemberships } from "~/organizations";
 import { isDevelopmentEnvironment } from "~/settings";
 import { exploreNavItems, type NavLinkItem } from "../footer";
 import {
@@ -42,6 +43,20 @@ export function UserPersona({
 }: UserPersonaProps) {
   const { checked, auth } = useStoredRockdAuth();
 
+  // Join requests waiting on this person, so the count is on screen wherever
+  // the header is rather than only on the dashboard. `null` outside the
+  // development deployment, and signed out, so the hook fetches nothing —
+  // and it is called before the early returns below, as hooks must be.
+  let token: string | null = null;
+  if (isDevelopmentEnvironment()) {
+    token = auth?.token ?? auth?.person?.token ?? null;
+  }
+  // Refetched whenever a request is approved or denied anywhere in the app,
+  // so the badge clears without a reload.
+  const version = useJoinRequestsVersion();
+  const { requests } = useMyMemberships(token, version);
+  const pendingCount = requests.length;
+
   // Accounts are served on the development deployment only for now: sign-in
   // and most of the pages this menu leads to are behind the production guard
   if (!isDevelopmentEnvironment()) return null;
@@ -53,6 +68,9 @@ export function UserPersona({
     icon = "user";
     text = displayName(auth);
     title = `Signed in as ${text}`;
+  }
+  if (pendingCount > 0) {
+    title += ` — ${requestLabel(pendingCount)} to review`;
   }
   if (compact) text = null;
 
@@ -71,30 +89,69 @@ export function UserPersona({
   return h(
     PopoverNext,
     {
-      content: h(UserPanel, { auth, onLogout }),
+      content: h(UserPanel, { auth, onLogout, pendingCount }),
       placement: "bottom-end",
       minimal: true,
     },
-    h(Button, {
-      className: classNames("user-persona", className),
-      icon,
-      minimal: true,
-      text,
-      title,
-      "aria-label": title,
-    })
+    h(
+      Button,
+      {
+        className: classNames("user-persona", className, {
+          "has-requests": pendingCount > 0,
+        }),
+        icon,
+        minimal: true,
+        text,
+        title,
+        "aria-label": title,
+      },
+      h(RequestBadge, { count: pendingCount })
+    )
   );
+}
+
+/** Join requests are waiting on you. Nothing at all when there are none, so
+ * the button is unchanged for everyone with no organization to administer.
+ *
+ * A bell and the count, the same in both places: on the account button, where
+ * it has to be noticed from any page, and beside your name in the panel. */
+function RequestBadge({ count }: { count: number }) {
+  if (count === 0) return null;
+
+  let label = String(count);
+  if (count > 99) label = "99+";
+
+  return h(
+    "span.request-badge",
+    { "aria-label": `${requestLabel(count)} to review` },
+    [
+      h(Icon, {
+        key: "bell",
+        icon: "notifications",
+        size: 10,
+        "aria-hidden": true,
+      }),
+      h("span.request-count", { key: "count" }, label),
+    ]
+  );
+}
+
+function requestLabel(count: number): string {
+  if (count === 1) return "1 join request";
+  return `${count} join requests`;
 }
 
 function UserPanel({
   auth,
   onLogout,
+  pendingCount,
 }: {
   auth: RockdLoginPayload | null;
   onLogout?: () => void;
+  pendingCount: number;
 }) {
   if (auth == null) return h(SignedOutPanel);
-  return h(SignedInPanel, { auth, onLogout });
+  return h(SignedInPanel, { auth, onLogout, pendingCount });
 }
 
 // Where the panel leads, whether or not anyone's signed in: the footer's
@@ -135,9 +192,11 @@ function SignedOutPanel() {
 function SignedInPanel({
   auth,
   onLogout,
+  pendingCount,
 }: {
   auth: RockdLoginPayload;
   onLogout?: () => void;
+  pendingCount: number;
 }) {
   function logOut() {
     clearRockdAuth();
@@ -159,7 +218,10 @@ function SignedInPanel({
       [
         h(Icon, { icon: "user", size: 20 }),
         h("div.user-panel-identity", [
-          h("div.user-panel-name", displayName(auth)),
+          h("div.user-panel-name", [
+            displayName(auth),
+            h(RequestBadge, { count: pendingCount }),
+          ]),
         ]),
         h(Icon, {
           className: "user-panel-chevron",

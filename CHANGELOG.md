@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- **Fixed: the account badge kept its count after requests were processed.**
+  It is fetched in the header, which had no way to learn that a page had just
+  approved or denied one, so the number sat stale until the next navigation.
+  Processing a request now signals the header, from either page.
+- The account button carries a **bell when join requests are waiting on you**,
+  so an admin sees them from any page rather than only on the dashboard; the
+  panel shows the count beside your name, and the name already leads to the
+  dashboard where the requests are. Nothing is drawn when there are none.
+- Pending join requests carry a red edge and a faint wash, on both the
+  dashboard and the organization page, marking the rows that await a decision.
+  Selecting one for a bulk action turns it blue while you choose.
+- **Select requests** — the bulk accept/reject flow — is on the dashboard as
+  well as an organization's page, where the requests are now grouped by
+  organization: each block is the organization's name and its own Select
+  requests, over that organization's pending rows. One shared component
+  serves both pages.
+- The join-request bulk checkbox reads **Select all** when nothing is ticked,
+  then "N of M selected" / "All M selected" — it said "0 selected", which
+  described the state but not what clicking would do.
 - **Fixed: checkin cards' text was link-blue, not grey.** The card link
   already declared `color: var(--text-color)`, but Blueprint's `.bp6-dark a`
   outranks a lone class, so the rule was declared and then lost. Affects every
