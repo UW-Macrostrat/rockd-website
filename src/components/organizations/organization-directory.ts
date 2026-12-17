@@ -12,13 +12,14 @@ import {
   Tag,
 } from "@blueprintjs/core";
 import hyper from "@macrostrat/hyper";
+import { formatDate } from "~/_utils/date";
 import { useAtom, useAtomValue } from "jotai";
 import { useEffect, useState } from "react";
 import { atomWithSearchParam, locationAtom } from "~/_utils/url-atoms";
 import { useStoredRockdAuth } from "~/components/auth";
 import {
   deleteOrganization,
-  OrganizationAPIError,
+  errorMessage,
   safeExternalURL,
   safeOrganizationColor,
   useMyOrganizationRoles,
@@ -46,18 +47,6 @@ function resolvedSort(value: string | null): SortOrder {
     return value;
   }
   return "name";
-}
-
-/** A date from the API as "March 12, 2019". Empty for anything unparseable,
- * so a bad value drops the line rather than printing "Invalid Date". */
-function formatOrganizationDate(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
 }
 
 /** An organization's most recent checkin as a sortable number. Organizations
@@ -163,7 +152,7 @@ function OrganizationCard({
   let activity = null;
   let lastCheckin = "";
   if (organization.last_checkin != null) {
-    lastCheckin = formatOrganizationDate(organization.last_checkin);
+    lastCheckin = formatDate(organization.last_checkin);
   }
   if (lastCheckin !== "") {
     activity = h("span.last-checkin", [
@@ -210,7 +199,10 @@ function OrganizationCard({
 
   return h(Card, { className }, [
     deleteButton,
-    h("a.organization-card-link", { href: `/orgs/${organization.id}` }, [
+    // By slug, not id: every `:id` org route resolves `slug = $1 OR id::text
+    // = $1`, so `/orgs/macrostrat` reads better and old `/orgs/1` links still
+    // work.
+    h("a.organization-card-link", { href: `/orgs/${organization.slug}` }, [
       h("div.card-heading", [
         h(OrganizationLogo, { organization }),
         h("div.card-title", [
@@ -303,9 +295,12 @@ function useOrganizationDeletion(token: string | null, onDeleted: () => void) {
       setTarget(null);
       onDeleted();
     } catch (caught) {
-      let message = "Something went wrong while deleting the organization.";
-      if (caught instanceof OrganizationAPIError) message = caught.message;
-      setError(message);
+      setError(
+        errorMessage(
+          caught,
+          "Something went wrong while deleting the organization."
+        )
+      );
     }
     setDeleting(false);
   }

@@ -25,6 +25,7 @@ import {
 } from "jotai";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { navigate } from "vike/client/router";
+import { usePreservePopoverScroll } from "~/_utils/popover-scroll";
 import { useRockdAuth } from "~/components/auth";
 import { BackButton } from "~/components/back-button";
 import {
@@ -68,6 +69,10 @@ export interface CheckinEditorProps {
  * the same `POST /protected/checkin`, which edits when the draft carries a
  * `checkin_id`. */
 export function CheckinEditor(props: CheckinEditorProps) {
+  // The pickers open Blueprint popovers, which would otherwise scroll this
+  // long form back to the top each time one opens.
+  usePreservePopoverScroll();
+
   return h("div.checkin-editor-page", [
     // To the checkins index when the editor was opened directly. Unsaved
     // edits are kept as a draft either way.

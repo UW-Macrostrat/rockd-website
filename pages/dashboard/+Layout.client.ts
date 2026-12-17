@@ -1,4 +1,4 @@
-// Gated for the same reason pages/my-checkins/ and pages/login/ are: this page
+// Gated for the same reason pages/explore/mine/ and pages/login/ are: this page
 // is only reachable after a login, and /login itself 404s in production.
 // Remove the guards together when the web login flow launches.
 

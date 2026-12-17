@@ -72,6 +72,21 @@
   display: flex
   justify-content: flex-end
 
+// Tabs, then this feed's own controls: the organization picker and the link
+// to the matching map. Wraps rather than squeezing the tabs on a narrow page.
+.feed-tools
+  display: flex
+  flex-wrap: wrap
+  align-items: center
+  justify-content: flex-end
+  gap: 0.5em
+
+.org-picker
+  max-width: 14em
+
+.org-picker-spinner
+  margin: 0 0.4em
+
 // The list's width: capped at the content width, and at what the panel has
 // (less, on a narrow screen)
 .feed-panel

@@ -110,6 +110,15 @@
   font-size: 0.85em
   color: var(--bp-intent-danger-text-color, #cd4246)
 
+// The stars and, when there is no rating, the shared "⚠ Unrated" marker
+// beside them. The marker brings its own styling from the cards' stylesheet,
+// so it reads the same here as it does on a card.
+.rating-row
+  display: flex
+  align-items: center
+  gap: 0.75em
+  flex-wrap: wrap
+
 // Centred in the 30px height of the controls beside it
 .private-switch
   margin: 5px 0 0

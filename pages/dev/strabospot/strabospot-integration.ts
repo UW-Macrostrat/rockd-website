@@ -47,7 +47,7 @@ export interface StoredStrabospotAuth {
   projectId?: number;
 }
 
-async function parseJsonResponse(res: Response) {
+export async function parseJsonResponse(res: Response) {
   const text = await res.text();
   try {
     return JSON.parse(text);
@@ -58,7 +58,7 @@ async function parseJsonResponse(res: Response) {
 
 /** A failed response's message, readable: the API's `detail` or `message`
  * when it gives one, otherwise the body as it came */
-function errorMessage(body: any): string {
+export function errorMessage(body: any): string {
   if (typeof body === "string") return body;
   if (typeof body?.detail === "string") return body.detail;
   if (typeof body?.message === "string") return body.message;
@@ -145,6 +145,15 @@ export function getStrabospotDatasetId(): number | null {
   return getStoredStrabospotAuth()?.datasetId ?? null;
 }
 
+/** Where the user sees their sent checkins in StraboSpot: the dataset they go
+ * to (or another one given), or all of their field data when it isn't known */
+export function getStrabospotFieldDataURL(
+  datasetId: number | null = getStrabospotDatasetId()
+): string {
+  if (datasetId == null) return "https://strabospot.org/fieldland/";
+  return `https://strabospot.org/StraboFieldDatasetDetail/?dataset_id=${datasetId}`;
+}
+
 export function clearStoredStrabospotAuth() {
   localStorage.removeItem(STORAGE_KEY);
 }
@@ -216,14 +225,17 @@ export function saveStoredSyncedAt(syncedAt: Record<string, string>) {
   }
 }
 
-/** True when the checkin's `updated` is after its recorded sync time. A
- * checkin with no recorded sync (sent before this was tracked, or from
- * another browser) is never flagged. */
+/** True when the checkin's `updated` is after its recorded sync time. With no
+ * recorded sync, a checkin sent from Rockd is never flagged (it was sent
+ * before this was tracked, or from another browser), while one created in
+ * StraboSpot is as soon as it has an `updated`: Rockd leaves that empty until
+ * the first edit. */
 export function editedSinceSync(
-  updated: string | null | undefined,
+  { updated, origin }: { updated?: string | null; origin?: string | null },
   syncedAt: string | undefined
 ): boolean {
-  if (updated == null || syncedAt == null) return false;
+  if (updated == null) return false;
+  if (syncedAt == null) return origin === "Strabospot";
   return new Date(updated).getTime() > new Date(syncedAt).getTime();
 }
 

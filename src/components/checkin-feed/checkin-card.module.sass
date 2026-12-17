@@ -6,8 +6,13 @@
   flex-direction: column
   padding: 0.75em 1em 0.6em
 
-// The summary is the link; Edit, for your own checkin, sits under it
-.checkin-card-link
+// The summary is the link; Edit, for your own checkin, sits under it.
+//
+// Nested under the card so the colour actually lands: Blueprint's
+// `.bp6-dark a` is (0,1,1) and outranks a lone class, so this rule was being
+// declared and then lost, leaving the card's text — its note, which is really
+// its title — rendering as link blue.
+.checkin-card-content .checkin-card-link
   display: flex
   flex-direction: column
   gap: 0.5em
@@ -81,6 +86,18 @@
   flex: 0 0 auto
   color: var(--text-subtle-color)
 
+// An unrated checkin: a nudge, not a score. Used on the cards, the checkin
+// page and beside the editor's stars, so this is the one place it's styled.
+//
+// The ⚠ and the word are simply centred against each other. The word is left
+// alone otherwise — it inherits the surrounding font, size and line-height,
+// so it reads as the page's own text; only the colour is the marker's.
+.unrated
+  display: inline-flex
+  align-items: center
+  gap: 0.3em
+  color: var(--bp-intent-warning-text-color, #ec9a3c)
+
 .checkin-notes
   margin: 0
   font-family: var(--main-font-family)
@@ -131,3 +148,40 @@
   flex-direction: row
   align-items: center
   gap: 0.25em
+
+// The photo as the way into the checkin, on the /explore pages: hovering it
+// washes the image light grey and names where it goes. The link reserves the
+// photo's own height rather than adding any, so the masonry's measurement
+// (see `.checkin-photo` above) is unaffected.
+.checkin-photo-link
+  position: relative
+  display: block
+  text-decoration: none
+
+  &:hover, &:focus-visible
+    text-decoration: none
+
+.photo-details-overlay
+  position: absolute
+  inset: 0
+  display: flex
+  align-items: center
+  justify-content: center
+  gap: 0.4em
+  font-size: 0.95em
+  font-weight: 600
+  // Dark text on a light wash, so it reads over a photo of any brightness
+  color: #1c2127
+  background-color: rgba(220, 224, 229, 0.78)
+  opacity: 0
+  transition: opacity 120ms ease-in-out
+  pointer-events: none
+
+.checkin-photo-link:hover .photo-details-overlay,
+.checkin-photo-link:focus-visible .photo-details-overlay
+  opacity: 1
+
+// No fade for anyone who has asked the system to keep motion down
+@media (prefers-reduced-motion: reduce)
+  .photo-details-overlay
+    transition: none

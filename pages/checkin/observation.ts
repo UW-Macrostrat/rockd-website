@@ -1,6 +1,7 @@
 import { Card } from "@blueprintjs/core";
 import { LithologyList, LngLatCoords } from "@macrostrat/data-components";
 import hyper from "@macrostrat/hyper";
+import { cssColor, hexColor } from "~/_utils/colors";
 import { getImageUrl } from "~/components";
 import { ReservedImage } from "~/components/checkin-feed/checkin-card-parts";
 import { macrostratApiURL } from "~/settings";
@@ -117,18 +118,17 @@ function observationTags(observation) {
   const rocks = observation.rocks ?? {};
   const tags = [];
 
+  // Lithologies keep the flat swatch they have always had here; intervals keep
+  // the API's half-transparent one. Both formats the API reports are handled in
+  // `~/_utils/colors`, which the editor reads through as well.
   for (const lith of rocks.liths ?? []) {
-    let color = lith.color;
-    if (color != null && !color.includes("#")) color = rgbaToHex(color);
-    tags.push({ ...lith, color });
+    tags.push({ ...lith, color: hexColor(lith.color) });
   }
   if (rocks.interval?.name) {
-    let color = rocks.interval.color;
-    if (color != null && !color.includes("#")) color = `rgba(${color})`;
     tags.push({
       name: rocks.interval.name,
       int_id: rocks.interval.int_id,
-      color,
+      color: cssColor(rocks.interval.color),
     });
   }
   if (rocks.strat_name?.strat_name_long) {
@@ -194,9 +194,3 @@ function openMacrostratPage(_event, item) {
   if (path != null) window.open(macrostratApiURL + path, "_blank");
 }
 
-/** "r, g, b, a" as "#rrggbb" (the alpha dropped) */
-function rgbaToHex(rgba: string): string {
-  const [r, g, b] = rgba.split(",").map((value) => parseInt(value.trim(), 10));
-  const hex = (n: number) => n.toString(16).padStart(2, "0");
-  return `#${hex(r)}${hex(g)}${hex(b)}`;
-}

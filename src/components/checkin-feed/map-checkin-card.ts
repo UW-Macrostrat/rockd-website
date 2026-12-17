@@ -24,6 +24,12 @@ export interface MapCheckinCardBodyProps {
   badge?: ReactNode;
   /** Laid over the card, e.g. a selection outline */
   children?: ReactNode;
+  /** The photo becomes the way to the checkin's page — hovering it reveals a
+   * "Details" overlay — in place of the small link under the card. The
+   * /explore pages use this; StraboSpot keeps the link, since its cards are
+   * for picking checkins rather than reading them. A checkin with no photo
+   * has nothing to hover, so it keeps the link either way. */
+  detailsOnPhoto?: boolean;
 }
 
 /** The map card's content, for a page's own card that changes what a click
@@ -34,6 +40,7 @@ export function MapCheckinCardBody({
   className,
   badge,
   children,
+  detailsOnPhoto = false,
 }: MapCheckinCardBodyProps) {
   const mapRef = useMapRef();
 
@@ -41,6 +48,13 @@ export function MapCheckinCardBody({
     mapRef.current?.flyTo({ center: [data.lng, data.lat], zoom: 12 });
   }
   const activate = onActivate ?? showOnMap;
+
+  // The photo carries the link where the page asked for it and there is a
+  // photo to carry it; otherwise the link under the card stays.
+  const onPhoto = detailsOnPhoto && data.photo != null;
+  let photoHref: string | null = null;
+  if (onPhoto) photoHref = `/checkin/${data.checkin_id}`;
+  const detailsLink = !onPhoto;
 
   return h(
     "div.checkin-card-content.map-checkin",
@@ -54,12 +68,14 @@ export function MapCheckinCardBody({
       },
     },
     [
-      checkinSummary(data, badge),
-      // A new tab, so the map keeps its place
-      h(
+      checkinSummary(data, badge, { photoHref }),
+      // Dropped when the photo already leads there, so the card is not
+      // offering the same thing twice.
+      h.if(detailsLink)(
         "a.checkin-details",
         {
           href: `/checkin/${data.checkin_id}`,
+          // A new tab, so the map keeps its place
           target: "_blank",
           onClick: (e) => e.stopPropagation(),
         },
@@ -71,7 +87,8 @@ export function MapCheckinCardBody({
 }
 
 function MapCheckinCardContent({ data }: ItemComponentProps<Checkin>) {
-  return h(MapCheckinCardBody, { data });
+  // The /explore pages' card: the photo is the way to the checkin's page.
+  return h(MapCheckinCardBody, { data, detailsOnPhoto: true });
 }
 
 export const MapCheckinCard = createDataCard<Checkin>(MapCheckinCardContent, {

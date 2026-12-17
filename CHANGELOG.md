@@ -2,20 +2,137 @@
 
 ## Unreleased
 
+- **Fixed: a failed bulk accept or reject of join requests showed no error.**
+- On the `/explore` pages, a checkin card's **photo is the way into the
+  checkin**: hovering washes it light grey and shows an open-in-new-tab
+  "Details", replacing the small link under the card. Cards with no photo keep
+  the link, and the other feeds and the StraboSpot page are unchanged.
+- The checkin page shows its organization under the title rather than in the
+  card beside the rating, carries the account menu like the rest of the site,
+  and no longer has a back button.
+- A checkin shared with an organization carries that organization's tag on
+  **every** card, not just the organizations feed: `/explore/mine`, the
+  StraboSpot page, the map sidebars and the checkin's own page. The tag moved
+  into the shared checkin summary, so it looks the same in all of them.
+- **Fixed: the account badge kept its count after requests were processed.**
+  It is fetched in the header, which had no way to learn that a page had just
+  approved or denied one, so the number sat stale until the next navigation.
+  Processing a request now signals the header, from either page.
+- The account button carries a **bell when join requests are waiting on you**,
+  so an admin sees them from any page rather than only on the dashboard; the
+  panel shows the count beside your name, and the name already leads to the
+  dashboard where the requests are. Nothing is drawn when there are none.
+- Pending join requests carry a red edge and a faint wash, on both the
+  dashboard and the organization page, marking the rows that await a decision.
+  Selecting one for a bulk action turns it blue while you choose.
+- **Select requests** — the bulk accept/reject flow — is on the dashboard as
+  well as an organization's page, where the requests are now grouped by
+  organization: each block is the organization's name and its own Select
+  requests, over that organization's pending rows. One shared component
+  serves both pages.
+- The join-request bulk checkbox reads **Select all** when nothing is ticked,
+  then "N of M selected" / "All M selected" — it said "0 selected", which
+  described the state but not what clicking would do.
+- **Fixed: checkin cards' text was link-blue, not grey.** The card link
+  already declared `color: var(--text-color)`, but Blueprint's `.bp6-dark a`
+  outranks a lone class, so the rule was declared and then lost. Affects every
+  feed. "Details →" stays blue, since that one really is a link.
+- **`/my-checkins` is now `/explore/mine`**, with the account menu and both
+  login redirects pointing at it.
+- Organization pages are addressed by **slug** — `/orgs/macrostrat`, not
+  `/orgs/1`. The API already resolved either, so old numeric links still work.
+  The slug now sits beside the name in the header.
+- **Admins can edit an organization** from its page: description, website,
+  logo, brand colour and whether it's public. Name and slug are fixed at
+  creation — the update route refuses the slug, and links point at both.
+  Colour is picked from a small palette that closes on **OK**, rather than the
+  browser's own colour panel — the create form uses the same picker.
+- An organization's page carries its own name in the header trail and the
+  browser tab ("Rockd › Organizations › Macrostrat"), and no longer has a back
+  button of its own — the trail is the way back.
+- An organization's page uses the full content width, lining up with the
+  footer instead of stopping ~250px short of it.
+- An organization's page leads with its **members**, then a preview of its
+  checkins. Neither is shown for a private organization unless you're in it —
+  which is also all the API would return. The roster lists five with a **See
+  more** for the rest, and the public/private tag has moved up beside the name
+  in place of the slug.
+- An organization's page shows a **preview of its checkins** — four cards in
+  two columns, in the feed's own format — when the organization is public or
+  you're a member or admin. The link to the full feed sits underneath. It's a
+  glance, not a second feed: no search, no sort, no infinite scroll. A checkin
+  with no photo, or one whose photo can't be loaded, is a short text-only
+  card rather than a card-sized empty box.
+- Join requests can be **selected in bulk** and accepted or rejected together,
+  the way checkins are batched on the StraboSpot page. There's no bulk route,
+  so a batch is one call per person, run in sequence; a partial failure says
+  which ones didn't take and leaves the rest done.
+- The account menu drops the email line, and your name at the top of it reads
+  as one of the menu's options rather than as a link: no underline and the
+  normal text colour, with the same grey hover the buttons below it have.
+- **`/profile` is now `/dashboard`**, in the URL, the page title and the
+  account menu. It gains **Person ID** and **Role** rows under *Member since*
+  — role being the strongest one held across organizations, since `people`
+  carries no role column — the public/private tag moves up beside the name,
+  and a read-only **Settings** section shows profile visibility, save photos,
+  autocorrect and sign-in method. Those stay read-only because
+  `POST /protected/profile/update` rewrites all eight account fields at once.
+- An unrated checkin shows a warning-toned **Unrated** instead of five empty
+  stars, which read as a score of zero the author never gave. Covers both a
+  null and a 0 rating, and applies wherever the rating is shown — the feed
+  cards, the checkin page and the photo page. The editor marks its Rating
+  field with the same amber ⚠ until one is set, so the card's nudge points at
+  a field that says the same thing. Checkins arrive unrated from the
+  StraboSpot sync, which is where this comes up.
+- **Fixed: opening a picker in the checkin editor no longer throws the page to
+  the top.** A Blueprint `Select` focuses its search input before Popper has
+  positioned the popover, so for that moment the input sits at the origin of
+  `.bp6-portal` — `position: absolute; top: 0` — and the browser scrolls up to
+  reveal it. The scroll position is now restored within the same scroll event,
+  so nothing is painted at the wrong offset.
+- **Fixed: an observation's colour format no longer blanks the checkin editor.**
+  The API reports `interval.color` and `liths[].color` either as a hex triplet
+  or as a bare `127, 160, 86, 0.5` tuple, and the tag components throw on the
+  second inside `getLuminanceAdjustedColorScheme` — which, with no error
+  boundary, took the whole page down rather than one tag. Roughly a third of
+  observations carry the older format. Both are now normalised on the way in
+  (`~/_utils/colors`), which the checkin page's own local conversion has moved
+  to as well.
+- **Fixed: a failed checkin feed no longer loops.** `fetchData` reported a
+  refused window by rejecting, and the panel answers a rejection by asking for
+  the same window again — no backoff, no advancing offset — so any route
+  failure became an unbounded request loop. An expired session on
+  `/my-checkins` was the ordinary way in: the stored person id still rendered
+  the page, every window answered 401, and the browser hammered the API until
+  the tab closed. A refused window is now reported and the feed ends, with a
+  callout saying so; a 401 says the session expired and offers **Sign in**.
+  Aborts still propagate, so cancelling a window on a view change is unchanged.
+- **Leaving an organization takes your checkins with you.** Leave now confirms
+  first and explains what it does; the checkins themselves stay in your
+  account with their original privacy setting and can be shared elsewhere
+  later. Withdrawing a pending request is unchanged and still doesn't confirm.
+- An organization's roster gives admins a **Remove** control on every member
+  but themselves, with the same confirmation — removing someone unshares that
+  person's checkins from the organization. **Needs the matching Rockd API
+  deploy**; against an older API the removal happens but the checkins stay
+  shared.
 - In the checkin editor, an observation's stored photo can be removed
   (**Remove**, undoable until saved). Saving sends `"photo": null` for that
   observation, which deletes the photo and keeps the observation's data. A
   checkin's own photo still can only be replaced. **Needs the matching Rockd
   API deploy** — an older API ignores the removal and keeps the photo.
 - On the StraboSpot page, a checkin created in StraboSpot (`origin` =
-  `Strabospot`) shows StraboSpot's logo in place of the green ✓, at the same
-  size, whether or not StraboSpot is linked. The amber ! for a checkin that
-  needs resyncing still takes precedence. **Needs the Rockd API deploy that
-  returns `origin`** — until then every card shows the ✓ as before.
-- **An account can be created on `/login`** (**Create an account**, or
-  `/login?mode=create-account`) with a name, email and password. It signs the
-  new user in and follows `redirect_uri`, as a login does. Login errors show
-  the API's message rather than its raw JSON.
+  `Strabospot`) reads "via Strabospot" in place of the green ✓, whether or not
+  StraboSpot is linked. **Needs the Rockd API deploy that returns `origin`** —
+  until then every card shows the ✓ as before.
+- A checkin created in StraboSpot and since edited gets the amber ! and
+  **Resync**, like an edited Rockd checkin. Resyncing (or selecting and sending
+  it) updates the spot it came from, by its `spot_id` and in its own dataset,
+  keeping what Rockd doesn't hold, such as samples. **Fixed:** sending one
+  made a second spot, and pointed the checkin at that one.
+- On the StraboSpot page, a sent checkin's green ✓ has a **View in Strabospot**
+  link beside it, opening the dataset it was sent to in a new tab (the same
+  link as the results dialog's "Open my field data").
 
 ## 2.5.0 (2026-12-04)
 

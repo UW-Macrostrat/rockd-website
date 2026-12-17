@@ -141,11 +141,18 @@ export function requestMembership(
   token: string,
   options: Pick<RequestOptions, "signal"> = {}
 ): Promise<{ org_id: number; role: OrganizationRole }> {
-  return post(`/protected/orgs/${encodeURIComponent(id)}/membership`, {}, token, options);
+  return post(
+    `/protected/orgs/${encodeURIComponent(id)}/membership`,
+    {},
+    token,
+    options
+  );
 }
 
 /** Leave, or withdraw a request that hasn't been approved. Refused for an
- * organization's last admin. */
+ * organization's last admin. Leaving unshares your checkins from the
+ * organization — they stay in your account with their own privacy setting —
+ * and the response carries `checkins_removed`. */
 export function leaveOrganization(
   id: number | string,
   token: string,
@@ -175,7 +182,9 @@ export function setMemberRole(
 }
 
 /** Admins only. Removes the row — which is how a request is denied, and how a
- * member is taken off the roster. */
+ * member is taken off the roster. Removing a member unshares that person's
+ * checkins from the organization, exactly as if they had left on their own;
+ * denying a request unshares nothing. */
 export function removeMember(
   id: number | string,
   personId: number,

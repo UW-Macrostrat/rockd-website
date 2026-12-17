@@ -10,6 +10,8 @@
  * same operations.
  */
 
+import { cssColor } from "~/_utils/colors";
+
 export interface LngLat {
   lng: number;
   lat: number;
@@ -311,8 +313,8 @@ export function observationFromAPI(obs: any): ObservationDraft {
     photo: photoFromAPI(obs.photo),
     rocks: {
       strat_name: emptyToNull(rocks.strat_name),
-      liths: asArray(rocks.liths),
-      interval: emptyToNull(rocks.interval),
+      liths: asArray<LithologyRef>(rocks.liths).map(withTagColor),
+      interval: withTagColor(emptyToNull(rocks.interval)),
       map_unit: emptyToNull(rocks.map_unit),
       notes: rocks.notes ?? "",
     },
@@ -331,6 +333,16 @@ export function observationFromAPI(obs: any): ObservationDraft {
       notes: fossils.notes ?? "",
     },
   };
+}
+
+/** An interval or lithology with its colour in a form a CSS parser accepts.
+ * The API reports two formats and the tag components throw on one of them,
+ * which blanks the editor rather than losing a single tag — see `cssColor`. */
+function withTagColor<T>(item: T): T {
+  if (item == null || typeof item !== "object") return item;
+  const color = (item as { color?: unknown }).color;
+  if (color == null) return item;
+  return { ...item, color: cssColor(color) };
 }
 
 function positionFromAPI(record: any): LngLat | null {

@@ -23,6 +23,7 @@ import styles from "./checkin-card.module.sass";
 import type { Checkin } from "./checkin-provider";
 import {
   CheckinFooter,
+  organizationBadge,
   PersonByline,
   Rating,
   ReservedImage,
@@ -42,7 +43,7 @@ function CheckinCardContent({ data }: ItemComponentProps<Checkin>) {
     h(
       "a.checkin-card-link",
       { href: `/checkin/${data.checkin_id}` },
-      checkinSummary(data, organizationBadge(data))
+      checkinSummary(data)
     ),
     h("div.card-actions", [
       h(
@@ -65,15 +66,6 @@ function CheckinCardContent({ data }: ItemComponentProps<Checkin>) {
   ]);
 }
 
-/** Which organization a checkin was shared with, when it was shared with one.
- * The feed response carries `org_name` beside `org_id`, so this needs no
- * lookup of its own. Most checkins belong to no organization and get nothing.
- */
-function organizationBadge(data: Checkin) {
-  if (data.org_name == null) return null;
-  return h(Tag, { key: "org", minimal: true, icon: "people" }, data.org_name);
-}
-
 export const CheckinCard = createDataCard<Checkin>(CheckinCardContent, {
   className: styles["checkin-card"],
 });
@@ -82,7 +74,18 @@ export const CheckinCard = createDataCard<Checkin>(CheckinCardContent, {
  * to wrap. Shared by the link card here and the map pages' card
  * (`./map-checkin-card`), which differ only in what a click does. A `badge`
  * sits after the rating. */
-export function checkinSummary(data: Checkin, badge?: ReactNode) {
+export interface CheckinSummaryOptions {
+  /** Turns the photo into a link to the checkin's own page, revealing a
+   * "Details" overlay on hover. The map pages use it so the photo is the way
+   * in, in place of a separate link under the card. */
+  photoHref?: string | null;
+}
+
+export function checkinSummary(
+  data: Checkin,
+  badge?: ReactNode,
+  options: CheckinSummaryOptions = {}
+) {
   const { person_id, first_name, last_name, photo, notes, created, rating } =
     data;
 
@@ -93,6 +96,30 @@ export function checkinSummary(data: Checkin, badge?: ReactNode) {
       src: getImageUrl(person_id, photo),
       alt: notes ?? "Checkin photo",
     });
+
+    if (options.photoHref != null) {
+      image = h(
+        "a.checkin-photo-link",
+        {
+          href: options.photoHref,
+          // A new tab, as the link it replaces did, so the map keeps its place
+          target: "_blank",
+          rel: "noreferrer",
+          // The card's own click flies the map to the checkin; opening the
+          // page should not also move the map under it.
+          onClick: (event: { stopPropagation(): void }) =>
+            event.stopPropagation(),
+          "aria-label": "Checkin details",
+        },
+        [
+          image,
+          h("span.photo-details-overlay", { "aria-hidden": true }, [
+            h(Icon, { icon: "share", size: 14 }),
+            "Details",
+          ]),
+        ]
+      );
+    }
   }
 
   return [
@@ -103,7 +130,7 @@ export function checkinSummary(data: Checkin, badge?: ReactNode) {
         name: `${first_name} ${last_name}`,
         date: created,
       },
-      [h(Rating, { value: rating }), badge]
+      [h(Rating, { value: rating }), organizationBadge(data), badge]
     ),
     h.if(notes != null && notes !== "")("p.checkin-notes", notes),
     image,
