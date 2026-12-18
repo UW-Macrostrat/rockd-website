@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Organizations have an **Admin approval** switch, under a new Membership
+  section in the edit dialog and on `/orgs/new`. It is on by default; turned
+  off, asking to join makes you a member at once, and turning it off also
+  approves everyone already waiting. A private organization says so in the
+  switch's note, since joining it reveals its members and checkins.
+  The button on an organization's page reads **Request to join** while
+  approval is on, and **Join** when it is off.
 - **Fixed: a failed bulk accept or reject of join requests showed no error.**
 - On the `/explore` pages, a checkin card's **photo is the way into the
   checkin**: hovering washes it light grey and shows an open-in-new-tab

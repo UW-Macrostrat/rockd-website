@@ -37,6 +37,7 @@ const initialValues: OrganizationFormValues = {
   logoURL: "",
   color: "",
   isPublic: false,
+  adminApproval: true,
 };
 
 interface OrganizationFormProps {
@@ -97,6 +98,23 @@ function fieldIntent(error: string | undefined) {
   return "none";
 }
 
+/** What the Admin approval switch means, in its current position. Off on a
+ * private organization lets anyone in to its members and checkins, so it says
+ * so rather than leaving the consequence to be discovered. Shared with the
+ * edit dialog. */
+export function membershipNote(adminApproval: boolean, isPublic: boolean) {
+  if (adminApproval) {
+    return "On by default: an admin approves each request to join.";
+  }
+  if (!isPublic) {
+    return (
+      "Anyone who asks joins straight away — and because this organization " +
+      "is private, they can then see its members and checkins."
+    );
+  }
+  return "Anyone who asks joins straight away.";
+}
+
 export function OrganizationForm({
   onSubmit,
   submitting,
@@ -118,6 +136,10 @@ export function OrganizationForm({
 
   function setPublic(isPublic: boolean) {
     setValues((current) => ({ ...current, isPublic }));
+  }
+
+  function setAdminApproval(adminApproval: boolean) {
+    setValues((current) => ({ ...current, adminApproval }));
   }
 
   function updateName(name: string) {
@@ -236,6 +258,17 @@ export function OrganizationForm({
           label: "Allow public checkins",
           onChange: (event: ChangeEvent<HTMLInputElement>) =>
             setPublic(event.currentTarget.checked),
+        }),
+      }),
+      h(FormGroup, {
+        label: "Membership",
+        helperText: membershipNote(values.adminApproval, values.isPublic),
+        children: h(Switch, {
+          checked: values.adminApproval,
+          disabled: submitting,
+          label: "Admin approval",
+          onChange: (event: ChangeEvent<HTMLInputElement>) =>
+            setAdminApproval(event.currentTarget.checked),
         }),
       }),
       h("div.form-row", [
