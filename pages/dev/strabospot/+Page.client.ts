@@ -1,8 +1,8 @@
-import h from "@macrostrat/hyper";
+import hyper from "@macrostrat/hyper";
 import { Button, Callout } from "@blueprintjs/core";
-import { CheckinMapPage } from "~/components/map-sidebar";
 import { useEffect, useState } from "react";
-import { FeatureDetails } from "./featured-checkins";
+import { ContentPageHeader } from "~/layouts";
+import { StrabospotCheckins } from "./featured-checkins";
 import {
   refreshStoredStrabospotAuth,
   clearStoredStrabospotAuth,
@@ -10,7 +10,14 @@ import {
   ROCKD_GREEN,
   STRABOSPOT_LOGO_URL,
 } from "./strabospot-integration";
-import { clearRockdAuth, useRequiredRockdPersonId } from "~/components/auth";
+import {
+  clearRockdAuth,
+  useRequiredRockdPersonId,
+  UserPersona,
+} from "~/components/auth";
+import styles from "./strabospot-page.module.sass";
+
+const h = hyper.styled(styles);
 
 const strabospotSyncButtonBaseStyle = {
   // Squarer than a pill, still softly rounded
@@ -70,7 +77,7 @@ const strabospotSyncControlStyle = {
   gap: "8px",
 };
 
-/** The StraboSpot icon and its link/unlink button, in the sidebar header. */
+/** The StraboSpot icon and its link/unlink button, at the toolbar's start */
 function StrabospotLinkControl({
   isSynced,
   isChecking,
@@ -126,8 +133,8 @@ function linkWithCode(code: string) {
   return request;
 }
 
-/** The signed-in user's checkins, on the map and listed beside it, for sending
- * to StraboSpot */
+/** The signed-in user's checkins as cards, as /dev/feed shows them, for
+ * sending to StraboSpot and keeping the two in sync */
 export function Page() {
   const [isStrabospotSynced, setIsStrabospotSynced] = useState(false);
   const [isCheckingStrabospotSync, setIsCheckingStrabospotSync] =
@@ -198,35 +205,52 @@ export function Page() {
 
   if (rockdPersonId == null) return null;
 
-  return h(CheckinMapPage, {
-    title: "My checkins",
-    personId: rockdPersonId,
-    onLogout: logOut,
-    tools: h(StrabospotLinkControl, {
-      isSynced: isStrabospotSynced,
-      isChecking: isCheckingStrabospotSync,
-      onToggle: handleToggleStrabospotSync,
+  const linkControl = h(StrabospotLinkControl, {
+    isSynced: isStrabospotSynced,
+    isChecking: isCheckingStrabospotSync,
+    onToggle: handleToggleStrabospotSync,
+  });
+
+  return h("div.strabospot-page", [
+    h(ContentPageHeader, {
+      className: "page-header",
+      actions: h("div.header-actions", [
+        // The page's own Log out, which also unlinks StraboSpot
+        h(UserPersona, { key: "persona", onLogout: logOut }),
+        // Once linked (or while that's checked), the StraboSpot logo and
+        // Linked sit under the account; before, the list offers Link
+        h.if(isStrabospotSynced || isCheckingStrabospotSync)(
+          "div.header-link",
+          { key: "link" },
+          linkControl
+        ),
+      ]),
     }),
-    list: h([
+    h("div.page-content", [
       // Why linking didn't work, rather than a button that just stays unlinked
       h.if(linkError != null)(
-        Callout,
-        {
-          key: "link-error",
-          intent: "danger",
-          icon: "error",
-          title: "Couldn't link to StraboSpot",
-          style: { marginBottom: "0.5rem", wordBreak: "break-word" },
-        },
-        linkError
+        "div.link-error",
+        { key: "link-error" },
+        h(
+          Callout,
+          {
+            intent: "danger",
+            icon: "error",
+            title: "Couldn't link to StraboSpot",
+          },
+          linkError
+        )
       ),
-      h(FeatureDetails, {
+      h(StrabospotCheckins, {
         key: "list",
         isStrabospotSynced,
+        isCheckingLink: isCheckingStrabospotSync,
         personId: rockdPersonId,
+        linkControl,
+        onLink: handleToggleStrabospotSync,
       }),
     ]),
-  });
+  ]);
 }
 
 function logOut() {

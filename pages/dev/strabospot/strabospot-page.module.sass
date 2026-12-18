@@ -1,0 +1,145 @@
+// The StraboSpot page: the /dev/feed layout (header, a centred toolbar, then
+// a grid of cards that scrolls on its own), for one person's checkins and
+// their StraboSpot sync. The width variables are the feed page's.
+
+.strabospot-page
+  display: flex
+  flex-direction: column
+  height: 100vh
+  --feed-content-width: 68em
+
+.page-header
+  margin-top: 2em
+  flex-shrink: 0
+  @media only screen and (max-width: 900px)
+    --page-header-padding-x: 1em
+
+// The account menu, and under it the StraboSpot logo and Linked once linked
+.header-actions
+  display: flex
+  flex-direction: column
+  align-items: flex-end
+  gap: 0.5em
+
+.header-link
+  display: flex
+
+.page-content
+  display: flex
+  flex-direction: column
+  flex: 1 1 auto
+  min-height: 0
+  gap: 0.75em
+
+// The toolbar and notices are centred at the content width; the list spans
+// the page so its scrollbar sits at the viewport edge
+.toolbar, .notices, .link-error
+  width: 100%
+  max-width: var(--feed-content-width)
+  margin: 0 auto
+  padding: 0 1em
+
+// The StraboSpot link control at the start, selection at the end
+.toolbar
+  display: flex
+  flex-wrap: wrap
+  align-items: center
+  justify-content: space-between
+  gap: 0.5em
+
+// At the toolbar's end, also when it is alone there (once linked)
+.selection
+  display: flex
+  margin-left: auto
+  flex-wrap: wrap
+  align-items: center
+  gap: 0.5em
+
+.notices
+  display: flex
+  flex-direction: column
+  gap: 0.5em
+
+.notice-row
+  display: flex
+  flex-wrap: wrap
+  align-items: center
+  justify-content: space-between
+  gap: 0.5em
+
+.send-error
+  white-space: pre-wrap
+  margin: 0
+  overflow-x: auto
+
+.link-error
+  word-break: break-word
+
+.list
+  display: flex
+  flex: 1 1 auto
+  min-height: 0
+  padding: 0 1em
+
+  > *
+    flex: 1 1 auto
+    min-width: 0
+
+// The cards' row: capped at the content width, and at what the panel has
+.list-panel
+  --data-panel-content-width: min(var(--feed-content-width), 100%) !important
+  --data-panel-item-gap: 12px
+
+.list-footer
+  display: flex
+  flex-direction: column
+  align-items: center
+  gap: 1.5em
+  width: 100%
+  padding: 1em 0 2em
+
+.page-footer
+  width: 100%
+
+.subtle
+  color: var(--text-subtle-color)
+
+// A card's sync status: the ! and its status, or one of them
+.status
+  display: flex
+  align-items: center
+  gap: 0.4em
+
+// A tab that needs StraboSpot linked, before it is: the tabs where the list's
+// toolbar has them, then the prompt to link, centred in the space left
+.link-first
+  display: flex
+  flex-direction: column
+  width: 100%
+  max-width: var(--feed-content-width)
+  margin: 0 auto
+  gap: 1em
+
+.link-first-tabs
+  display: flex
+  justify-content: flex-end
+
+.link-first-body
+  display: flex
+  justify-content: center
+  padding: 3em 1em
+
+// The prompt's StraboSpot logo, in place of an icon, and its Link button:
+// both large, as the one thing in the middle of the page
+.link-first-logo
+  display: block
+  width: 72px
+  height: 72px
+  border-radius: 12px
+  object-fit: cover
+
+.link-first-button
+  font-size: 16px
+  font-weight: 600
+  padding: 10px 20px
+  gap: 8px

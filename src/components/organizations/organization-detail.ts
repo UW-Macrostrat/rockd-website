@@ -3,10 +3,12 @@
  * directory. Everything on it comes from `GET /orgs/:id` and that
  * organization's roster — no new endpoints.
  *
- * Membership is a request, never a self-service join: pressing Join writes a
- * `requested` row and an admin approves it from their profile page (or from
- * the roster here). The button below therefore reflects four states — signed
- * out, no row, requested-and-waiting, and in — rather than being a toggle.
+ * Membership is a request by default: "Request to join" writes a `requested`
+ * row and an admin approves it from their dashboard (or from the roster here).
+ * An organization that has turned admin approval off offers "Join" instead,
+ * which makes the person a member at once. The button below therefore reflects
+ * four states — signed out, no row, requested-and-waiting, and in — rather
+ * than being a toggle.
  */
 import {
   Alert,
@@ -32,6 +34,7 @@ import {
   type Checkin,
 } from "~/components/checkin-feed";
 import { ColorPicker } from "./color-picker";
+import { membershipNote } from "./organization-form";
 import { useEffect, useState, type ReactNode } from "react";
 import { useStoredRockdAuth } from "~/components/auth";
 import { ContentPage } from "~/layouts";
@@ -275,6 +278,9 @@ function EditDialog({
   const [logoUrl, setLogoUrl] = useState(organization.logo_url ?? "");
   const [color, setColor] = useState(organization.color ?? "");
   const [isPublic, setIsPublic] = useState(organization.public);
+  // Absent on a record from before the column existed, which means on.
+  const savedApproval = organization.admin_approval !== false;
+  const [adminApproval, setAdminApproval] = useState(savedApproval);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -287,6 +293,7 @@ function EditDialog({
     setLogoUrl(organization.logo_url ?? "");
     setColor(organization.color ?? "");
     setIsPublic(organization.public);
+    setAdminApproval(organization.admin_approval !== false);
     setError(null);
   }, [isOpen, organization]);
 
@@ -313,6 +320,7 @@ function EditDialog({
     const nextColor = color.trim() === "" ? null : color.trim();
     if (nextColor !== (organization.color ?? null)) next.color = nextColor;
     if (isPublic !== organization.public) next.public = isPublic;
+    if (adminApproval !== savedApproval) next.admin_approval = adminApproval;
     return next;
   }
 
@@ -327,6 +335,9 @@ function EditDialog({
     setError(null);
     try {
       await updateOrganization(organization.id, next, token);
+      // Turning approval off lets in everyone waiting, so the header's count
+      // of pending requests is stale until told.
+      if (next.admin_approval === false) markJoinRequestsChanged();
       onSaved();
       onClose();
     } catch (caught) {
@@ -346,6 +357,11 @@ function EditDialog({
   if (isPublic) {
     visibilityNote =
       "Anyone can see checkins shared here, as long as the checkin is public too.";
+  }
+
+  let approvalNote = membershipNote(adminApproval, isPublic);
+  if (savedApproval && !adminApproval) {
+    approvalNote += " Saving also approves everyone who is waiting now.";
   }
 
   return h(
@@ -448,6 +464,15 @@ function EditDialog({
             label: isPublic ? "Public" : "Private",
           })
         ),
+        h(
+          FormGroup,
+          { label: "Membership", helperText: approvalNote },
+          h(Switch, {
+            checked: adminApproval,
+            onChange: (e) => setAdminApproval(e.currentTarget.checked),
+            label: "Admin approval",
+          })
+        ),
       ]),
       h("div.bp6-dialog-footer", [
         h("div.bp6-dialog-footer-actions", [
@@ -506,6 +531,15 @@ function MembershipPanel({
       h(AnchorButton, { href: "/login", small: true, minimal: true }, "Log in"),
     ]);
   } else if (role == null) {
+    // Said before the click, since with approval off there is no request to
+    // withdraw afterwards: the person is simply in. A record from before the
+    // column existed has no value, which means approval is on.
+    let joinLabel = "Request to join";
+    let joinNote = "An admin reviews your request before you join.";
+    if (organization.admin_approval === false) {
+      joinLabel = "Join";
+      joinNote = "You join straight away.";
+    }
     body = h("div.membership-row", [
       h(
         Button,
@@ -515,11 +549,11 @@ function MembershipPanel({
           loading: busy,
           onClick: () => run(() => requestMembership(organization.id, token)),
         },
-        "Join"
+        joinLabel
       ),
       h(
         "span.membership-note",
-        "An admin reviews your request before you join."
+        joinNote
       ),
     ]);
   } else if (role === "requested") {

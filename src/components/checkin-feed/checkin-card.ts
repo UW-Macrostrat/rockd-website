@@ -24,6 +24,7 @@ import type { Checkin } from "./checkin-provider";
 import {
   CheckinFooter,
   organizationBadge,
+  StrabospotBadge,
   PersonByline,
   Rating,
   ReservedImage,
@@ -37,14 +38,55 @@ const h = hyper.styled(styles);
  * a row beneath it: the map cards' Details link to its page, then Edit when
  * the checkin is the signed-in user's own. */
 function CheckinCardContent({ data }: ItemComponentProps<Checkin>) {
+  return h(CheckinCardBody, { data });
+}
+
+export interface CheckinCardBodyProps {
+  data: Checkin;
+  /** What a click on the summary does. Without it the summary is a link to
+   * the checkin's page; with it, a button (so it can hold links of its own) */
+  onActivate?: () => void;
+  /** Summary options, e.g. a status row under the byline */
+  summary?: CheckinSummaryOptions;
+  className?: string;
+  /** After the card's actions, e.g. a prompt or a selection outline */
+  children?: ReactNode;
+}
+
+/** The feed card's content, for a page's own card that changes what a click
+ * does or adds to it (StraboSpot's selection and sync status). */
+export function CheckinCardBody({
+  data,
+  onActivate,
+  summary = {},
+  className,
+  children,
+}: CheckinCardBodyProps) {
   const { personId } = useRockdAuth();
   const own = personId != null && data.person_id === personId;
-  return h("div.checkin-card-content", [
-    h(
-      "a.checkin-card-link",
-      { href: `/checkin/${data.checkin_id}` },
-      checkinSummary(data)
-    ),
+
+  let content = h(
+    "a.checkin-card-link",
+    { href: `/checkin/${data.checkin_id}` },
+    checkinSummary(data, null, summary)
+  );
+  if (onActivate != null) {
+    content = h(
+      "div.checkin-card-link.clickable",
+      {
+        role: "button",
+        tabIndex: 0,
+        onClick: onActivate,
+        onKeyDown: (e: { key: string }) => {
+          if (e.key === "Enter") onActivate();
+        },
+      },
+      checkinSummary(data, null, summary)
+    );
+  }
+
+  return h("div.checkin-card-content", { className }, [
+    content,
     h("div.card-actions", [
       h(
         "a.checkin-details",
@@ -63,12 +105,23 @@ function CheckinCardContent({ data }: ItemComponentProps<Checkin>) {
         "Edit"
       ),
     ]),
+    children,
   ]);
 }
 
 export const CheckinCard = createDataCard<Checkin>(CheckinCardContent, {
   className: styles["checkin-card"],
 });
+
+/** Wraps a page's own card content (see `CheckinCardBody`) the way the feed
+ * card is wrapped. */
+export function createCheckinCard(
+  content: (props: ItemComponentProps<Checkin>) => ReactNode
+) {
+  return createDataCard<Checkin>(content as any, {
+    className: styles["checkin-card"],
+  });
+}
 
 /** A checkin's summary — byline, notes, photo, place and stats — for a card
  * to wrap. Shared by the link card here and the map pages' card
@@ -79,6 +132,11 @@ export interface CheckinSummaryOptions {
    * "Details" overlay on hover. The map pages use it so the photo is the way
    * in, in place of a separate link under the card. */
   photoHref?: string | null;
+  /** A row under the byline for a page's status of the checkin (StraboSpot's
+   * sync status), at its right end. The organization's tag moves into the
+   * row, at its left, so the two line up on every card. Leave it undefined
+   * for no row; null still moves the tag. */
+  statusRow?: ReactNode;
 }
 
 export function checkinSummary(
@@ -122,6 +180,20 @@ export function checkinSummary(
     }
   }
 
+  // The organization's tag, by the rating or in the status row
+  let headerTag = organizationBadge(data);
+  // Beside the organization; in the status row, the page places its own
+  let strabospotLink = h(StrabospotBadge, { key: "strabospot", data });
+  let statusRow = null;
+  if (options.statusRow !== undefined) {
+    statusRow = h.if(headerTag != null || options.statusRow != null)(
+      "div.status-row",
+      [headerTag, h("div.status-row-end", options.statusRow)]
+    );
+    headerTag = null;
+    strabospotLink = null;
+  }
+
   return [
     h(
       PersonByline,
@@ -130,8 +202,9 @@ export function checkinSummary(
         name: `${first_name} ${last_name}`,
         date: created,
       },
-      [h(Rating, { value: rating }), organizationBadge(data), badge]
+      [h(Rating, { value: rating }), headerTag, strabospotLink, badge]
     ),
+    statusRow,
     h.if(notes != null && notes !== "")("p.checkin-notes", notes),
     image,
     h(CheckinFooter, { data }),

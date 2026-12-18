@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+- **`/dev/strabospot` is a feed page, not a map.** Your checkins are cards in
+  the `/dev/feed` grid, with search, sort and tabs for sync status (All, Not
+  synced, To Strabospot, From StraboSpot; `?status=` in the URL). Once linked,
+  the StraboSpot logo and Linked button sit under the account menu, and a
+  toolbar holds Select checkins / Send to Strabospot. Each card has a row under
+  its byline: its organization on the left, its StraboSpot status on the right
+  ("via Strabospot", ✓ View in Strabospot, or "Not sent"). Clicking a card opens
+  it; while selecting, it selects it. "via Strabospot" and "View in Strabospot"
+  link to that spot in StraboSpot (`StraboFieldDatasetDetail/?spot_id=`, which
+  StraboSpot is still adding). The tabs filter in the page from each checkin's
+  `spot_id` and `origin`: one read of your checkins per search, shared by all
+  tabs and fetched only as far as the cards shown need (50, then 100, then 200
+  per request), so switching tabs usually makes no request. Until StraboSpot is
+  linked, only Not synced lists checkins (with Link to Strabospot above it); the
+  other tabs ask you to link first, with the Link to Strabospot button.
+- **StraboSpot links on every checkin card and the checkin page**, beside the
+  organization tag: "via Strabospot" for a checkin made in StraboSpot, "View in
+  Strabospot" for one sent from Rockd. They show only on your own checkins and
+  only while this browser is linked to StraboSpot; unlinking hides them at once.
+- Organizations have an **Admin approval** switch, under a new Membership
+  section in the edit dialog and on `/orgs/new`. It is on by default; turned
+  off, asking to join makes you a member at once, and turning it off also
+  approves everyone already waiting. A private organization says so in the
+  switch's note, since joining it reveals its members and checkins.
+  The button on an organization's page reads **Request to join** while
+  approval is on, and **Join** when it is off.
 - **Fixed: a failed bulk accept or reject of join requests showed no error.**
 - On the `/explore` pages, a checkin card's **photo is the way into the
   checkin**: hovering washes it light grey and shows an open-in-new-tab

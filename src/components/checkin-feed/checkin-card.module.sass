@@ -5,6 +5,8 @@
   display: flex
   flex-direction: column
   padding: 0.75em 1em 0.6em
+  // So a page can lay an outline over it
+  position: relative
 
 // The summary is the link; Edit, for your own checkin, sits under it.
 //
@@ -22,6 +24,44 @@
   &:hover
     color: var(--text-color)
     text-decoration: none
+
+// A summary that's a button rather than a link (a page's own click)
+.clickable
+  cursor: pointer
+
+// The checkin's StraboSpot link, beside its organization: link-colored text
+// that opens StraboSpot, inside a card that's a link itself
+.strabospot-link
+  font-size: 0.85em
+  white-space: nowrap
+  color: var(--bp-typography-color-primary-rest)
+  cursor: pointer
+
+  &:hover
+    color: var(--bp-typography-color-primary-hover)
+    text-decoration: underline
+
+  &:focus-visible
+    outline: 2px solid var(--bp-intent-primary-rest)
+    border-radius: 2px
+
+// A page's status of the checkin, under the byline: the organization's tag at
+// the left, the status at the right, wrapping onto two lines if need be
+.status-row
+  display: flex
+  flex-wrap: wrap
+  align-items: center
+  justify-content: space-between
+  gap: 0.3em 0.75em
+  min-height: 1.6em
+
+.status-row-end
+  display: flex
+  align-items: center
+  gap: 0.4em
+  margin-left: auto
+  font-size: 0.85em
+  white-space: nowrap
 
 // Details then Edit (your own checkin's), at the card's bottom right
 .card-actions

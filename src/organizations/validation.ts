@@ -10,6 +10,7 @@ export interface OrganizationFormValues {
   /** Whether the organization allows public checkins. Off is the safe default
    * and matches what the API does with no `public` in the body. */
   isPublic: boolean;
+  adminApproval: boolean;
 }
 
 export type OrganizationFormErrors = Partial<
@@ -98,5 +99,6 @@ export function createInputFromValues(
     logo_url: safeExternalURL(values.logoURL, { httpsOnly: true }),
     color: safeOrganizationColor(values.color),
     public: values.isPublic,
+    admin_approval: values.adminApproval,
   };
 }

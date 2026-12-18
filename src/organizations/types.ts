@@ -23,6 +23,9 @@ export interface Organization {
   color: string | null;
   /** Whether eligible checkins may be public, not whether the org is listed. */
   public: boolean;
+  /** Whether a request to join waits for an admin. When it is off, asking to
+   * join makes the person a member straight away. */
+  admin_approval: boolean;
   created: string;
   updated: string;
 }
@@ -58,6 +61,8 @@ export interface CreateOrganizationInput {
   /** Whether eligible checkins may be public. Omitted or false creates a
    * members-only organization, which is the API's default. */
   public?: boolean;
+  /** Omitted or true keeps admin approval on, which is the API's default. */
+  admin_approval?: boolean;
 }
 
 export interface UpdateOrganizationInput {
@@ -67,4 +72,5 @@ export interface UpdateOrganizationInput {
   logo_url?: string | null;
   color?: string | null;
   public?: boolean;
+  admin_approval?: boolean;
 }

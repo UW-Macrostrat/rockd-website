@@ -18,10 +18,16 @@
   margin: 0
   color: var(--text-emphasized-color)
 
-// The organization the checkin is shared with, under the title. The heading
-// stacks, so the tag would stretch to the column's width without this.
+// The organization the checkin is shared with, and its StraboSpot link, under
+// the title. The heading stacks, so the tag would stretch to the column's
+// width without this.
 .checkin-org
   display: flex
+  align-items: center
+  gap: 0.6em
+
+  &:empty
+    display: none
 
 // The checkin's card beside its location card. The two share four rows —
 // header, description, photo/map, footer — so the map takes the photo's exact

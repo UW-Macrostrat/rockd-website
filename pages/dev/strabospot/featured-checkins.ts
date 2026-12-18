@@ -1,21 +1,31 @@
 import {
   AnchorButton,
   Button,
+  ButtonGroup,
   Callout,
   Card,
   Dialog,
   DialogBody,
   DialogFooter,
+  Icon,
+  NonIdealState,
+  Spinner,
 } from "@blueprintjs/core";
-import h from "@macrostrat/hyper";
+import { createMasonryScrollBody } from "@macrostrat/data-sheet";
 import hyper from "@macrostrat/hyper";
-import { createContext, useContext, useState } from "react";
+import { useAtom } from "jotai";
+import { createContext, type ReactNode, useContext, useState } from "react";
+import { atomWithSearchParam } from "~/_utils/url-atoms";
+import { Footer } from "~/components";
 import {
   type Checkin,
-  createMapCheckinCard,
-  MapCheckinCardBody,
-  MapCheckinFeed,
+  CheckinCardBody,
+  CheckinFeedPanel,
+  createCheckinCard,
+  FeedLoadProgress,
+  StrabospotBadge,
 } from "~/components/checkin-feed";
+import { type SyncStatus, useStatusProvider } from "./status-provider";
 import {
   editedSinceSync,
   getStoredPhotoFailures,
@@ -33,20 +43,36 @@ import { getStoredRockdToken } from "~/components/auth";
 // The API module alone, not the editor's whole barrel (EXIF, drafts, sync)
 import { fetchCheckin } from "~/checkin-editor/api";
 import dialogStyles from "./send-results-dialog.module.sass";
-import cardStyles from "./strabospot-card.module.sass";
+import pageStyles from "./strabospot-page.module.sass";
 
 // The results dialog's own classes
 const s = hyper.styled(dialogStyles);
-// A card's StraboSpot status
-const c = hyper.styled(cardStyles);
+// The page's list, toolbar and cards
+const h = hyper.styled(pageStyles);
 
-// The list fills the sidebar, with the selection controls under it
-const listLayoutStyle = {
-  display: "flex",
-  flexDirection: "column" as const,
-  flex: "1 1 auto",
-  minHeight: 0,
-};
+/** The cards, several to a row as on /dev/feed: a masonry, so cards of
+ * different heights pack without gaps and paging only adds to the bottom */
+const CardMasonry = createMasonryScrollBody({
+  columns: 3,
+  minColumnWidth: 320,
+});
+
+/** The status tabs: every checkin, or those of one sync status */
+const STATUS_TABS: { status: SyncStatus | null; label: string }[] = [
+  { status: null, label: "All" },
+  { status: "unsent", label: "Not synced" },
+  { status: "sent", label: "To Strabospot" },
+  { status: "strabospot", label: "From StraboSpot" },
+];
+
+/** The tab shown, in the URL (`?status=`), so each is a link */
+const statusParamAtom = atomWithSearchParam("status");
+
+function useStatusTab(): [SyncStatus | null, (s: SyncStatus | null) => void] {
+  const [param, setParam] = useAtom(statusParamAtom);
+  const tab = STATUS_TABS.find((t) => t.status != null && t.status === param);
+  return [tab?.status ?? null, setParam];
+}
 
 // A selected card's outline, in the Rockd icon's greens: its darker outline
 // green, so a thin line still shows on a white card, with a sage glow inside
@@ -79,15 +105,6 @@ const sentBadgeCheckStyle = {
   fontSize: "11px",
   fontWeight: 700,
   lineHeight: 1,
-};
-
-const selectionFooterStyle = {
-  flex: "0 0 auto",
-  background: "var(--panel-background-color, white)",
-  paddingTop: "0.75rem",
-  paddingBottom: "0.5rem",
-  borderTop: "1px solid var(--panel-rule-color, #ddd)",
-  marginTop: "0.5rem",
 };
 
 const photoFailedBadgeStyle = {
@@ -149,14 +166,32 @@ function isSent(checkin: Checkin, sentIds: Set<number>): boolean {
 }
 
 /**
- * The StraboSpot page's list: the signed-in user's checkins in the shared
- * sidebar feed (search, infinite scroll), with a selection mode for sending
- * them to StraboSpot once the account is linked. A sent checkin can be
+ * The StraboSpot page's body: the signed-in user's checkins as cards in the
+ * feed's grid (search, sort, infinite scroll), with tabs for each sync status
+ * and, once the account is linked, a selection mode for sending them to
+ * StraboSpot. Its toolbar carries the page's link control. A sent checkin can be
  * selected and sent again to carry an edit: StraboSpot updates the spot (same
  * checkin_id and spot_id) and its photos in place. Photos that failed are
  * remembered by id and resynced on their own, without resending the rest.
  */
-export function FeatureDetails({ isStrabospotSynced, personId }) {
+export function StrabospotCheckins({
+  isStrabospotSynced,
+  isCheckingLink,
+  personId,
+  linkControl,
+  onLink,
+}: {
+  isStrabospotSynced: boolean;
+  /** Still finding out whether StraboSpot is linked */
+  isCheckingLink: boolean;
+  personId: number | null;
+  /** The StraboSpot logo and Link to Strabospot button, shown here until
+   * linked (the page shows it by the account once linked) */
+  linkControl: ReactNode;
+  /** Starts linking StraboSpot, from the prompt on tabs that need it */
+  onLink: () => void;
+}) {
+  const [status, setStatus] = useStatusTab();
   const [selectionMode, setSelectionMode] = useState(false);
   const [selected, setSelected] = useState<Map<number, Checkin>>(new Map());
   const [localSentIds, setLocalSentIds] = useState<Set<number>>(new Set());
@@ -180,6 +215,7 @@ export function FeatureDetails({ isStrabospotSynced, personId }) {
   const [syncedAt, setSyncedAt] = useState<Record<string, string>>(() =>
     getStoredSyncedAt()
   );
+  const statusProvider = useStatusProvider(status, localSentIds);
 
   function updatePhotoFailures(change: (next: PhotoFailures) => void) {
     setPhotoFailures((prev) => {
@@ -385,6 +421,9 @@ export function FeatureDetails({ isStrabospotSynced, personId }) {
   }
 
   const photoFailedIds = [...photoFailures.keys()];
+  // Offered once linked, and not while picking checkins to send
+  let shownFailedIds: number[] = [];
+  if (isStrabospotSynced && !selectionMode) shownFailedIds = photoFailedIds;
 
   const selection: StrabospotSelection = {
     isSynced: isStrabospotSynced,
@@ -399,47 +438,149 @@ export function FeatureDetails({ isStrabospotSynced, personId }) {
     resyncEdited,
   };
 
+  const tabs = h(StatusTabs, { status, onChange: setStatus });
+  // Every tab but Not synced is about StraboSpot, so it waits for a link
+  let list = h(LinkFirst, { tabs, isChecking: isCheckingLink, onLink });
+  // Unlinked, the Link button sits in the prompt on those tabs, and in the
+  // toolbar over Not synced's list; linked, the page shows it by the account
+  let toolbarLink = null;
+  if (isStrabospotSynced || status === "unsent") {
+    if (!isStrabospotSynced && !isCheckingLink) toolbarLink = linkControl;
+    // The signed-in user's checkins only; see `CheckinFeedPanel`'s mine feed
+    list = h(CheckinFeedPanel, {
+      feed: {
+        feedType: "mine",
+        personId,
+        token: getStoredRockdToken(),
+      },
+      // Each tab filters one shared read of the user's checkins
+      createProvider: statusProvider,
+      providerKey: status ?? "",
+      itemComponent: StrabospotCheckinCard,
+      scrollBody: CardMasonry,
+      contentFooter: h(ListFooter),
+      // The list is the page, so a search is a link
+      syncURL: true,
+      className: "list-panel",
+      toolbarEnd: tabs,
+    });
+  }
+
+  return h(SelectionContext.Provider, { value: selection }, [
+    h.if(toolbarLink != null || isStrabospotSynced)(
+      "div.toolbar",
+      { key: "toolbar" },
+      [
+        toolbarLink,
+        h.if(isStrabospotSynced)(SelectionControls, {
+          selectionMode,
+          selectedCount: selected.size,
+          resyncCount,
+          isSending,
+          onStart: startSelectionMode,
+          onSend: handleBulkSend,
+          onCancel: cancelSelectionMode,
+        }),
+      ]
+    ),
+    h(Notices, {
+      key: "notices",
+      photoFailedIds: shownFailedIds,
+      sendError,
+      isResyncingFailures: resyncingIds.size > 0,
+      onResyncFailures: () => resyncPhotos(photoFailedIds),
+    }),
+    h("div.list", { key: "list" }, list),
+    h(SendResultsDialog, {
+      key: "dialog",
+      isOpen: showSuccessDialog,
+      onClose: () => setShowSuccessDialog(false),
+      sentCount: lastSentCount,
+      imageFailedIds: lastImageFailedIds,
+      failedCheckins: lastFailedCheckins,
+      datasetId: lastDatasetId,
+    }),
+  ]);
+}
+
+/** A tab that needs StraboSpot linked, before it is: the tabs, so Not synced is
+ * still a click away, and a prompt under the StraboSpot logo with a large
+ * Link button (a spinner while the link is checked) */
+function LinkFirst({
+  tabs,
+  isChecking,
+  onLink,
+}: {
+  tabs: ReactNode;
+  isChecking: boolean;
+  onLink: () => void;
+}) {
+  let body = h(NonIdealState, {
+    icon: h("img.link-first-logo", { src: STRABOSPOT_LOGO_URL, alt: "" }),
+    title: "Link to StraboSpot first",
+    description:
+      "Link your StraboSpot account to see these checkins and their StraboSpot status. Not synced shows the checkins you haven't sent yet.",
+    action: h(
+      Button,
+      {
+        className: "link-first-button",
+        icon: h(Icon, { icon: "link", size: 20 }),
+        size: "large",
+        outlined: true,
+        onClick: onLink,
+      },
+      "Link to Strabospot"
+    ),
+  });
+  if (isChecking) {
+    body = h(Spinner, { size: 30 });
+  }
+  return h("div.link-first", [
+    h("div.link-first-tabs", tabs),
+    h("div.link-first-body", body),
+  ]);
+}
+
+/** Every checkin, or those of one sync status. The site's outlined grey
+ * buttons, small to match Sort beside them, as /dev/feed's tabs are */
+function StatusTabs({
+  status,
+  onChange,
+}: {
+  status: SyncStatus | null;
+  onChange: (status: SyncStatus | null) => void;
+}) {
   return h(
-    SelectionContext.Provider,
-    { value: selection },
-    h("div", { style: listLayoutStyle }, [
-      // The signed-in user's checkins only; see `CheckinFeedPanel`'s mine feed
-      h(MapCheckinFeed, {
-        feed: {
-          feedType: "mine",
-          personId,
-          token: getStoredRockdToken(),
+    ButtonGroup,
+    { outlined: true },
+    STATUS_TABS.map((tab) =>
+      h(
+        Button,
+        {
+          key: tab.label,
+          active: tab.status === status,
+          outlined: true,
+          small: true,
+          onClick: () => onChange(tab.status),
         },
-        itemComponent: StrabospotCheckinCard,
-      }),
-      h.if(isStrabospotSynced)(SelectionFooter, {
-        selectionMode,
-        selectedCount: selected.size,
-        resyncCount,
-        isSending,
-        sendError,
-        photoFailedIds,
-        isResyncingFailures: resyncingIds.size > 0,
-        onResyncFailures: () => resyncPhotos(photoFailedIds),
-        onStart: startSelectionMode,
-        onSend: handleBulkSend,
-        onCancel: cancelSelectionMode,
-      }),
-      h(SendResultsDialog, {
-        isOpen: showSuccessDialog,
-        onClose: () => setShowSuccessDialog(false),
-        sentCount: lastSentCount,
-        imageFailedIds: lastImageFailedIds,
-        failedCheckins: lastFailedCheckins,
-        datasetId: lastDatasetId,
-      }),
-    ])
+        tab.label
+      )
+    )
   );
 }
 
-/** A checkin in the list. Outside selection mode a click shows it on the map;
+/** The end of the list: its load state, then the site footer */
+function ListFooter() {
+  return h("div.list-footer", [
+    h(FeedLoadProgress),
+    h(Footer, { className: "page-footer" }),
+  ]);
+}
+
+/** A checkin in the list. Outside selection mode a click opens the checkin;
  * in it, a click selects the checkin — to send it, or to send an edited one
- * again. */
+ * again. Its sync status sits in a row under the byline, across from its
+ * organization, so every card lines the two up the same way. */
 function StrabospotCheckinContent({ data }: { data: Checkin }) {
   const selection = useSelection();
   const id = data.checkin_id;
@@ -451,7 +592,7 @@ function StrabospotCheckinContent({ data }: { data: Checkin }) {
   const selectable = selection.selectionMode;
   const isSelected = selectable && selection.selected.has(id);
 
-  let onActivate: (() => void) | undefined = undefined;
+  let onActivate = () => window.location.assign(`/checkin/${id}`);
   if (selectable) {
     onActivate = () => selection.toggle(data);
   }
@@ -474,59 +615,58 @@ function StrabospotCheckinContent({ data }: { data: Checkin }) {
     };
   }
 
-  // Sits after the star rating in the card's header row: an amber ! when it
-  // needs resyncing, or ✓ and a link to StraboSpot once sent. One created in
-  // StraboSpot always reads "via Strabospot", after its ! if it has one
-  let badge = null;
-  if (selection.isSynced && flagTitle != null) {
-    badge = h(
+  // The status row's end: an amber ! when it needs resyncing, "via
+  // Strabospot" for one created there, ✓ and a link once sent from Rockd, or
+  // "Not sent".
+  const linked = selection.isSynced;
+  let flag = null;
+  if (linked && flagTitle != null) {
+    flag = h(
       "div",
-      { style: photoFailedBadgeStyle, title: flagTitle },
+      { key: "flag", style: photoFailedBadgeStyle, title: flagTitle },
       h("span", { style: photoFailedBadgeMarkStyle }, "!")
     );
-  } else if (selection.isSynced && sent && !fromStrabospot) {
-    badge = h(SentStatus);
   }
-  if (fromStrabospot) {
-    badge = c("div.status", [
-      badge,
-      c("span.origin", { title: "Created in StraboSpot" }, "via Strabospot"),
+  // Nothing about StraboSpot, links included, until the account is linked
+  let status = null;
+  if (linked && fromStrabospot) {
+    status = h(StrabospotBadge, { data });
+  } else if (linked && sent) {
+    // One sent from this page has no spot_id in its row yet: the sync uses
+    // its checkin_id
+    status = h(SentStatus, { data: { ...data, spot_id: data.spot_id ?? id } });
+  } else if (linked) {
+    status = h("span.subtle", "Not sent");
+  }
+  let statusRow = null;
+  if (flag != null || status != null) {
+    statusRow = h("div.status", [
+      flag,
+      h.if(status != null)("span", { key: "status" }, status),
     ]);
   }
 
-  const className = cardStyles["card"];
-  return h(MapCheckinCardBody, { data, onActivate, badge, className }, [
-    h.if(selection.isSynced && resyncRow != null && !selection.selectionMode)(
-      ResyncRow,
-      {
-        key: "resync",
-        ...resyncRow,
-        resyncing: selection.resyncingIds.has(id),
-      }
-    ),
+  return h(CheckinCardBody, { data, onActivate, summary: { statusRow } }, [
+    h.if(linked && resyncRow != null && !selection.selectionMode)(ResyncRow, {
+      key: "resync",
+      ...resyncRow,
+      resyncing: selection.resyncingIds.has(id),
+    }),
     h.if(isSelected)("div", { key: "selected", style: selectedOverlayStyle }),
   ]);
 }
 
-/** A sent checkin's ✓, with a link to the StraboSpot dataset it's in */
-function SentStatus() {
-  return c("div.status", [
+/** A sent checkin's ✓, with a link to its spot in StraboSpot. A spot sent
+ * from Rockd takes the checkin's id, so a checkin just sent (with no
+ * `spot_id` back from Rockd yet) passes its own id. */
+function SentStatus({ data }: { data: Checkin }) {
+  return h("div.status", [
     h(
       "div",
-      { style: sentBadgeStyle, title: "Sent to StraboSpot" },
+      { key: "check", style: sentBadgeStyle, title: "Sent to StraboSpot" },
       h("span", { style: sentBadgeCheckStyle }, "✓")
     ),
-    h(
-      "a",
-      {
-        href: getStrabospotFieldDataURL(),
-        target: "_blank",
-        rel: "noopener noreferrer",
-        // Only opens StraboSpot; the card's own click moves the map or selects
-        onClick: (e) => e.stopPropagation(),
-      },
-      "View in Strabospot"
-    ),
+    h(StrabospotBadge, { key: "link", data }),
   ]);
 }
 
@@ -543,7 +683,7 @@ function ResyncRow({ label, resyncing, onResync }) {
     "div",
     {
       style: photoFailedRowStyle,
-      // A click here resyncs; it shouldn't also fly the map to the checkin
+      // A click here resyncs; it shouldn't also open or select the checkin
       onClick: (e) => e.stopPropagation(),
     },
     [
@@ -562,44 +702,76 @@ function ResyncRow({ label, resyncing, onResync }) {
   );
 }
 
-const StrabospotCheckinCard = createMapCheckinCard(StrabospotCheckinContent);
+const StrabospotCheckinCard = createCheckinCard(StrabospotCheckinContent);
 
-function SelectionFooter({
+/** Select checkins, or while selecting: how many, Send and Cancel */
+function SelectionControls({
   selectionMode,
   selectedCount,
   resyncCount,
   isSending,
-  sendError,
-  photoFailedIds,
-  isResyncingFailures,
-  onResyncFailures,
   onStart,
   onSend,
   onCancel,
 }) {
+  if (!selectionMode) {
+    return h("div.selection", [
+      h(Button, { icon: "multi-select", onClick: onStart }, "Select checkins"),
+    ]);
+  }
+
   let selectedLabel = `${selectedCount} selected`;
   if (resyncCount > 0) {
     selectedLabel += ` (${resyncCount} already sent, to update)`;
   }
+
+  return h("div.selection", [
+    h("span.subtle", selectedLabel),
+    h(
+      Button,
+      {
+        intent: "primary",
+        icon: "send-message",
+        disabled: selectedCount === 0 || isSending,
+        loading: isSending,
+        onClick: onSend,
+      },
+      "Send to Strabospot"
+    ),
+    h(
+      Button,
+      { minimal: true, disabled: isSending, onClick: onCancel },
+      "Cancel"
+    ),
+  ]);
+}
+
+/** Under the toolbar: photos that didn't sync (remembered across reloads,
+ * with one button to send them again), and why the last send failed */
+function Notices({
+  photoFailedIds,
+  sendError,
+  isResyncingFailures,
+  onResyncFailures,
+}: {
+  photoFailedIds: number[];
+  sendError: string | null;
+  isResyncingFailures: boolean;
+  onResyncFailures: () => void;
+}) {
+  if (photoFailedIds.length === 0 && sendError == null) return null;
 
   let failuresLabel = `${photoFailedIds.length} checkins have photos that didn't sync to StraboSpot.`;
   if (photoFailedIds.length === 1) {
     failuresLabel = "1 checkin has photos that didn't sync to StraboSpot.";
   }
 
-  return h("div", { style: selectionFooterStyle }, [
-    // Photos that didn't make it, remembered across reloads, with one button
-    // to send those checkins again
-    h.if(!selectionMode && photoFailedIds.length > 0)(
+  return h("div.notices", [
+    h.if(photoFailedIds.length > 0)(
       Callout,
-      {
-        intent: "warning",
-        icon: "warning-sign",
-        compact: true,
-        style: { marginBottom: "0.5rem" },
-      },
-      [
-        h("div", { style: { marginBottom: "0.4rem" } }, failuresLabel),
+      { key: "photos", intent: "warning", icon: "warning-sign", compact: true },
+      h("div.notice-row", [
+        h("span", failuresLabel),
         h(
           Button,
           {
@@ -610,71 +782,12 @@ function SelectionFooter({
           },
           "Resync them"
         ),
-      ]
+      ])
     ),
-
-    h.if(!selectionMode)(
-      Button,
-      {
-        fill: true,
-        onClick: onStart,
-      },
-      "Select checkins"
-    ),
-
-    h.if(selectionMode)([
-      h(
-        "div",
-        {
-          style: { marginBottom: "0.5rem", fontSize: "12px", opacity: 0.75 },
-        },
-        selectedLabel
-      ),
-      h(
-        "div",
-        {
-          style: {
-            display: "flex",
-            gap: "0.5rem",
-            alignItems: "center",
-          },
-        },
-        [
-          h(
-            Button,
-            {
-              intent: "primary",
-              disabled: selectedCount === 0 || isSending,
-              loading: isSending,
-              onClick: onSend,
-            },
-            "Send to Strabospot"
-          ),
-          h(
-            Button,
-            {
-              minimal: true,
-              disabled: isSending,
-              onClick: onCancel,
-            },
-            "Cancel"
-          ),
-        ]
-      ),
-    ]),
-
     h.if(sendError != null)(
-      "div",
-      { style: { marginTop: "0.5rem" } },
-      h(
-        Callout,
-        { intent: "danger", title: "Send failed" },
-        h(
-          "pre",
-          { style: { whiteSpace: "pre-wrap", margin: 0, overflowX: "auto" } },
-          sendError
-        )
-      )
+      Callout,
+      { key: "error", intent: "danger", title: "Send failed" },
+      h("pre.send-error", sendError)
     ),
   ]);
 }

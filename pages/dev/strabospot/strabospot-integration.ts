@@ -1,11 +1,17 @@
 import { macrostratApiURL } from "~/settings";
+import {
+  refreshStrabospotLink,
+  STRABOSPOT_AUTH_STORAGE_KEY,
+} from "~/components/auth/strabospot-link";
+
+export { getStrabospotSpotURL } from "~/components/auth/strabospot-link";
 
 const STRABOSPOT_SETUP_ENDPOINT = `${macrostratApiURL}/api/v3/dev/convert/strabospot-setup`;
 const SYNC_CHECKINS_ENDPOINT = `${macrostratApiURL}/api/v3/dev/convert/sync-checkins-to-strabo`;
 const RESYNC_PHOTOS_ENDPOINT = `${macrostratApiURL}/api/v3/dev/convert/resync-strabo-photos`;
 
 const STRABOSPOT_REFRESH_ENDPOINT = "https://strabospot.org/jwtauth/refresh";
-const STORAGE_KEY = "strabospot-auth";
+const STORAGE_KEY = STRABOSPOT_AUTH_STORAGE_KEY;
 const STRABOSPOT_ROCKD_LOGIN_ENDPOINT = "https://strabospot.org/rockd_login";
 
 /** The Rockd icon's greens, for the page's "linked" and "sent" marks: its
@@ -67,6 +73,8 @@ export function errorMessage(body: any): string {
 
 function saveStoredStrabospotAuth(auth: StoredStrabospotAuth) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(auth));
+  // So every checkin's StraboSpot link shows (or hides) at once
+  refreshStrabospotLink();
 }
 
 export async function refreshStrabospotToken(refreshToken: string) {
@@ -156,6 +164,7 @@ export function getStrabospotFieldDataURL(
 
 export function clearStoredStrabospotAuth() {
   localStorage.removeItem(STORAGE_KEY);
+  refreshStrabospotLink();
 }
 
 /** Photos of sent checkins that didn't reach StraboSpot, by checkin id. A
