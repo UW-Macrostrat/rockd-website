@@ -14,15 +14,39 @@
   @media only screen and (max-width: 900px)
     --page-header-padding-x: 1em
 
-// The account menu, and under it the StraboSpot logo and Linked once linked
-.header-actions
-  display: flex
-  flex-direction: column
-  align-items: flex-end
-  gap: 0.5em
+// Above the list, once linked: Select checkins (and while selecting, Select
+// all, the count, Send and Cancel), then the StraboSpot logo and Linked. Its
+// right edge is the cards': it's spaced as the list is (the page's padding,
+// the panel's own and the room its scrollbar takes, none with overlay
+// scrollbars), and its contents are capped at the cards' width.
+.account-row
+  flex-shrink: 0
+  padding: 0 calc(1em + var(--data-panel-content-padding, 12px))
+  overflow: hidden
+  scrollbar-gutter: stable
 
-.header-link
+.account-row-content
   display: flex
+  flex-wrap: wrap
+  align-items: center
+  justify-content: flex-end
+  gap: 0.5em 1.5em
+  max-width: var(--feed-content-width)
+  margin: 0 auto
+
+// The logo and Linked, apart from the selection's buttons
+.link-control
+  display: flex
+  align-items: center
+  padding-left: 1.5em
+  border-left: 1px solid var(--panel-rule-color)
+  // On a phone, where the row wraps, it takes a line of its own instead
+  @media only screen and (max-width: 600px)
+    padding-left: 0
+    border-left: none
+
+.select-all
+  margin: 0
 
 .page-content
   display: flex
@@ -52,6 +76,7 @@
   display: flex
   margin-left: auto
   flex-wrap: wrap
+  justify-content: flex-end
   align-items: center
   gap: 0.5em
 
@@ -143,3 +168,27 @@
   font-weight: 600
   padding: 10px 20px
   gap: 8px
+
+// The Resync tab's own row over its cards: what it lists, and Resync all. As
+// wide as the cards' row and one card gap above it; hidden until there are
+// cards to resync.
+.resync-all-row
+  display: flex
+  flex-wrap: wrap
+  align-items: center
+  justify-content: space-between
+  gap: 0.5em 1em
+  width: 100%
+  max-width: var(--data-panel-content-width, var(--feed-content-width))
+  margin: 0 auto var(--data-panel-item-gap, 12px)
+  padding: 0.6em 0.75em 0.6em 1em
+  border-radius: 4px
+  background-color: var(--panel-secondary-background-color)
+  box-shadow: 0 0 0 1px var(--panel-rule-color)
+
+  &:not(:has(+ * [class*="data-panel-item"]))
+    display: none
+
+.resync-all-note
+  color: var(--secondary-color)
+  font-size: 0.9em

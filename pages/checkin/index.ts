@@ -6,6 +6,7 @@ import {
   CheckinFooter,
   organizationBadge,
   PersonByline,
+  PhotoHover,
   StrabospotBadge,
   Rating,
   ReservedImage,
@@ -17,6 +18,7 @@ import {
   ObservationCard,
   ObservationDetails,
 } from "./observation";
+import { StrabospotResync } from "./strabospot-resync";
 import styles from "./main.module.sass";
 
 const h = hyper.styled(styles);
@@ -44,13 +46,13 @@ export function Checkins({ checkin, comments }) {
       h("div.checkin-heading", [
         // A long title is cut short, with a "…" that shows it all
         h("h1.checkin-title", h(TruncatedText, { text: title })),
-        // The organization sits under the title here rather than in the card
-        // beside the rating: this page has the room, and on a page about one
-        // checkin it reads as part of what the checkin is. Its StraboSpot
-        // link, when it has one, sits beside it.
+        // The organization and the StraboSpot link (the one place the link
+        // shows) at the title row's right end, under the account menu
         h("div.checkin-org", [
           organizationBadge(checkin),
           h(StrabospotBadge, { key: "strabospot", data: checkin }),
+          // Edited since its last sync (the card's ⚠): send it again
+          h(StrabospotResync, { key: "resync", checkin }),
         ]),
       ]),
       // The two cards share rows, so the map matches the photo's size and place
@@ -96,9 +98,10 @@ export function Checkins({ checkin, comments }) {
 function CheckinSummary({ checkin, description }) {
   let photo = null;
   if (checkin.photo != null) {
+    // Leads to the photo's own page, and says so on hover
     photo = h(
-      "a.summary-photo-link",
-      { href: `/photo/${checkin.photo}` },
+      PhotoHover,
+      { href: `/photo/${checkin.photo}`, label: "View photo", icon: "media" },
       h(ReservedImage, {
         className: "checkin-photo",
         src: getImageUrl(checkin.person_id, checkin.photo),

@@ -4,6 +4,7 @@ import {
   ButtonGroup,
   Callout,
   Card,
+  Checkbox,
   Dialog,
   DialogBody,
   DialogFooter,
@@ -22,8 +23,8 @@ import {
   CheckinCardBody,
   CheckinFeedPanel,
   createCheckinCard,
+  SyncMark,
   FeedLoadProgress,
-  StrabospotBadge,
 } from "~/components/checkin-feed";
 import { type SyncStatus, useStatusProvider } from "./status-provider";
 import {
@@ -35,13 +36,10 @@ import {
   resyncStrabospotPhotos,
   ROCKD_GREEN,
   saveStoredPhotoFailures,
-  saveStoredSyncedAt,
   STRABOSPOT_LOGO_URL,
 } from "./strabospot-integration";
-import { sendCheckinsToStrabospot } from "./strabospot-spot-update";
+import { resyncReason, syncCheckins } from "./strabospot-sync";
 import { getStoredRockdToken } from "~/components/auth";
-// The API module alone, not the editor's whole barrel (EXIF, drafts, sync)
-import { fetchCheckin } from "~/checkin-editor/api";
 import dialogStyles from "./send-results-dialog.module.sass";
 import pageStyles from "./strabospot-page.module.sass";
 
@@ -61,8 +59,7 @@ const CardMasonry = createMasonryScrollBody({
 const STATUS_TABS: { status: SyncStatus | null; label: string }[] = [
   { status: null, label: "All" },
   { status: "unsent", label: "Not synced" },
-  { status: "sent", label: "To Strabospot" },
-  { status: "strabospot", label: "From StraboSpot" },
+  { status: "resync", label: "Resync" },
 ];
 
 /** The tab shown, in the URL (`?status=`), so each is a link */
@@ -85,53 +82,6 @@ const selectedOverlayStyle = {
   pointerEvents: "none" as const,
 };
 
-// Sent: the Rockd icon's green, as the Linked button
-const sentBadgeStyle = {
-  flex: "0 0 auto",
-  width: "18px",
-  height: "18px",
-  borderRadius: "999px",
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  background: `linear-gradient(180deg, ${ROCKD_GREEN.light} 0%, ${ROCKD_GREEN.base} 100%)`,
-  border: `1px solid ${ROCKD_GREEN.dark}`,
-  boxShadow:
-    "inset 0 2px 4px rgba(16,53,29,0.2), inset 0 -1px 0 rgba(255,255,255,0.35), 0 1px 4px rgba(0,0,0,0.2)",
-};
-
-const sentBadgeCheckStyle = {
-  color: ROCKD_GREEN.ink,
-  fontSize: "11px",
-  fontWeight: 700,
-  lineHeight: 1,
-};
-
-const photoFailedBadgeStyle = {
-  ...sentBadgeStyle,
-  background: "linear-gradient(180deg, #fbbf4d 0%, #e08a12 100%)",
-  border: "1px solid #b86e0b",
-};
-
-const photoFailedBadgeMarkStyle = {
-  ...sentBadgeCheckStyle,
-  color: "#5c3605",
-};
-
-// A card's "photos didn't sync" row, under its Details link
-const photoFailedRowStyle = {
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "space-between",
-  gap: "0.5em",
-  marginTop: "0.4em",
-  padding: "0.35em 0.6em",
-  borderRadius: "6px",
-  background: "rgba(245, 158, 11, 0.12)",
-  border: "1px solid rgba(245, 158, 11, 0.35)",
-  fontSize: "12px",
-};
-
 /** What each card needs to know about the selection, from the list around it */
 interface StrabospotSelection {
   isSynced: boolean;
@@ -140,15 +90,13 @@ interface StrabospotSelection {
   sentIds: Set<number>;
   /** Sent checkins some of whose photos didn't reach StraboSpot */
   photoFailures: PhotoFailures;
-  /** Checkins whose failed photos are being resynced */
-  resyncingIds: Set<number>;
+  /** Sending to StraboSpot just now */
+  isSending: boolean;
+  /** Resyncs everything the Resync tab lists */
+  resyncAll: () => void;
   toggle(checkin: Checkin): void;
-  /** Uploads only the photos of these checkins that didn't make it */
-  resyncPhotos(checkinIds: number[]): void;
-  /** Each synced checkin's `updated` just after its sync, by id */
-  syncedAt: Record<string, string>;
-  /** Sends edited checkins again */
-  resyncEdited(checkinIds: number[]): void;
+  /** In StraboSpot but out of date there: edited since, or photos missing */
+  needsResync(checkin: Checkin): boolean;
 }
 
 const SelectionContext = createContext<StrabospotSelection | null>(null);
@@ -215,7 +163,35 @@ export function StrabospotCheckins({
   const [syncedAt, setSyncedAt] = useState<Record<string, string>>(() =>
     getStoredSyncedAt()
   );
-  const statusProvider = useStatusProvider(status, localSentIds);
+  // Every checkin the tab lists, as Select all last read them
+  const [tabIds, setTabIds] = useState<{
+    status: SyncStatus | null;
+    ids: number[];
+  } | null>(null);
+  const [isSelectingAll, setIsSelectingAll] = useState(false);
+  // Bumped after each send, so the Resync tab drops what was just resynced
+  const [syncVersion, setSyncVersion] = useState(0);
+
+  /** In StraboSpot, but edited in Rockd since its last sync from this
+   * browser, or some of its photos never made it */
+  // Select all's box: checked while all of the tab's checkins are selected
+  let allSelected = false;
+  if (tabIds?.status === status && tabIds.ids.length > 0) {
+    allSelected = tabIds.ids.every((id) => selected.has(id));
+  }
+
+  function needsResync(checkin: Checkin): boolean {
+    if (!isSent(checkin, localSentIds)) return false;
+    const id = checkin.checkin_id;
+    return (
+      editedSinceSync(checkin, syncedAt[String(id)]) || photoFailures.has(id)
+    );
+  }
+
+  const { createProvider: statusProvider, allMatching } = useStatusProvider(
+    status,
+    { sentIds: localSentIds, needsResync }
+  );
 
   function updatePhotoFailures(change: (next: PhotoFailures) => void) {
     setPhotoFailures((prev) => {
@@ -230,103 +206,20 @@ export function StrabospotCheckins({
     return null;
   }
 
-  /** Sends checkins to StraboSpot (new or again), then records which went
+  /** Sends checkins to StraboSpot (new or again), then shows which went
    * through, which lost photos on the way, and which didn't go at all. */
   async function send(checkins: Checkin[]) {
-    const rockdToken = getStoredRockdToken();
-    if (!rockdToken) {
-      throw new Error("Not logged in to Rockd. Please log in and try again.");
-    }
-
-    // Sends to StraboSpot and persists spot_id to the Rockd DB in one step.
-    const response = await sendCheckinsToStrabospot(checkins, rockdToken);
-
-    const sentIds: number[] = (response?.sentCheckinIds ?? []).map(Number);
-    const imageFailedIds: number[] = (
-      response?.imageFailedCheckinIds ?? []
-    ).map(Number);
-    const failedCheckins = response?.failedCheckins ?? [];
-    if (sentIds.length === 0 && failedCheckins.length > 0) {
-      throw new Error(
-        failedCheckins
-          .map((f) => `Checkin ${f.checkinId}: ${f.message}`)
-          .join("\n")
-      );
-    }
-    setLastSentCount(sentIds.length);
-    setLastImageFailedIds(imageFailedIds);
-    setLastFailedCheckins(failedCheckins);
-    setLastDatasetId(response?.datasetId);
-
-    setLocalSentIds((prev) => {
-      const next = new Set(prev);
-      for (const id of sentIds) next.add(id);
-      return next;
-    });
-
-    // A checkin sent cleanly clears its old photo failure; one whose photos
-    // failed (again) records exactly which (null: all of them)
-    // An api-v3 without per-photo results names only the checkins; record
-    // those as "all photos still to go"
-    let imageFailures = response?.imageFailures;
-    if (!Array.isArray(imageFailures)) {
-      imageFailures = imageFailedIds.map((checkinId) => ({
-        checkinId,
-        photoIds: null,
-      }));
-    }
-    updatePhotoFailures((next) => {
-      for (const id of sentIds) next.delete(id);
-      for (const failure of imageFailures) {
-        let photoIds: number[] | null = null;
-        if (Array.isArray(failure.photoIds)) {
-          photoIds = failure.photoIds.map(Number);
-        }
-        next.set(Number(failure.checkinId), photoIds);
-      }
-    });
-
+    const result = await syncCheckins(checkins);
+    setLastSentCount(result.sentIds.length);
+    setLastImageFailedIds(result.imageFailedIds);
+    setLastFailedCheckins(result.failedCheckins);
+    setLastDatasetId(result.datasetId);
+    setLocalSentIds((prev) => new Set([...prev, ...result.sentIds]));
+    // The sync recorded both in this browser's storage
+    setPhotoFailures(getStoredPhotoFailures());
+    setSyncedAt(getStoredSyncedAt());
     setShowSuccessDialog(true);
-    await recordSyncTimes(sentIds, rockdToken);
-  }
-
-  /** Records each sent checkin's `updated` as Rockd now reports it (the sync
-   * just set it), so a later edit shows as needing a resync */
-  async function recordSyncTimes(checkinIds: number[], rockdToken: string) {
-    const fresh = await Promise.all(
-      checkinIds.map((id) => fetchCheckin(id, rockdToken).catch(() => null))
-    );
-    setSyncedAt((prev) => {
-      const next = { ...prev };
-      for (const checkin of fresh) {
-        if (checkin?.updated != null) {
-          next[String(checkin.checkin_id)] = checkin.updated;
-        }
-      }
-      saveStoredSyncedAt(next);
-      return next;
-    });
-  }
-
-  /** Sends edited checkins again, read fresh from Rockd so the edit goes */
-  async function resyncEdited(checkinIds: number[]) {
-    setSendError(null);
-    setResyncingIds((prev) => new Set([...prev, ...checkinIds]));
-    try {
-      const token = getStoredRockdToken();
-      const fresh = await Promise.all(
-        checkinIds.map((id) => fetchCheckin(id, token))
-      );
-      await send(fresh.filter((c): c is Checkin => c != null));
-    } catch (err: any) {
-      setSendError(err?.message ?? "Failed to resync the checkin.");
-    } finally {
-      setResyncingIds((prev) => {
-        const next = new Set(prev);
-        for (const id of checkinIds) next.delete(id);
-        return next;
-      });
-    }
+    setSyncVersion((v) => v + 1);
   }
 
   /** Uploads only the photos of these checkins that didn't reach StraboSpot,
@@ -385,6 +278,26 @@ export function StrabospotCheckins({
     });
   }
 
+  /** Select all: every checkin the tab lists, read to the end of the list
+   * (not only the cards loaded so far); unchecked, none */
+  async function toggleSelectAll() {
+    setSendError(null);
+    if (allSelected) {
+      setSelected(new Map());
+      return;
+    }
+    setIsSelectingAll(true);
+    try {
+      const rows = await allMatching();
+      setTabIds({ status, ids: rows.map((row) => row.checkin_id) });
+      setSelected(new Map(rows.map((row) => [row.checkin_id, row])));
+    } catch (err: any) {
+      setSendError(err?.message ?? "Couldn't load the checkins to select.");
+    } finally {
+      setIsSelectingAll(false);
+    }
+  }
+
   function startSelectionMode() {
     setSendError(null);
     setSelectionMode(true);
@@ -396,23 +309,36 @@ export function StrabospotCheckins({
     setSendError(null);
   }
 
-  // The selection: new checkins are sent, already-sent ones resynced (a
-  // resync carries their edits and any photos that didn't make it)
-  async function handleBulkSend() {
+  /** Sends these checkins, showing progress and any error: new ones are
+   * sent, already-sent ones resynced (a resync carries their edits and any
+   * photos that didn't make it) */
+  async function sendWithStatus(load: () => Promise<Checkin[]>) {
     setIsSending(true);
     setSendError(null);
     setLastSentCount(null);
     setLastImageFailedIds([]);
     setLastFailedCheckins([]);
     try {
-      await send([...selected.values()]);
+      const checkins = await load();
+      if (checkins.length === 0) return;
+      await send(checkins);
       setSelected(new Map());
       setSelectionMode(false);
     } catch (err: any) {
-      setSendError(err?.message ?? "Failed to send selected checkins.");
+      setSendError(err?.message ?? "Failed to send to StraboSpot.");
     } finally {
       setIsSending(false);
     }
+  }
+
+  // The selection
+  function handleBulkSend() {
+    return sendWithStatus(async () => [...selected.values()]);
+  }
+
+  // The Resync tab's Resync all: everything it lists, read to the list's end
+  function resyncAll() {
+    return sendWithStatus(allMatching);
   }
 
   let resyncCount = 0;
@@ -431,11 +357,10 @@ export function StrabospotCheckins({
     selected,
     sentIds: localSentIds,
     photoFailures,
-    resyncingIds,
     toggle,
-    resyncPhotos,
-    syncedAt,
-    resyncEdited,
+    needsResync,
+    isSending,
+    resyncAll,
   };
 
   const tabs = h(StatusTabs, { status, onChange: setStatus });
@@ -446,6 +371,12 @@ export function StrabospotCheckins({
   let toolbarLink = null;
   if (isStrabospotSynced || status === "unsent") {
     if (!isStrabospotSynced && !isCheckingLink) toolbarLink = linkControl;
+    // The Resync tab reloads after a send, dropping what's now in sync, and
+    // has Resync all over its cards
+    let scrollBody = CardMasonry;
+    if (status === "resync") scrollBody = ResyncScrollBody;
+    let providerKey = status ?? "";
+    if (status === "resync") providerKey = `resync:${syncVersion}`;
     // The signed-in user's checkins only; see `CheckinFeedPanel`'s mine feed
     list = h(CheckinFeedPanel, {
       feed: {
@@ -455,9 +386,9 @@ export function StrabospotCheckins({
       },
       // Each tab filters one shared read of the user's checkins
       createProvider: statusProvider,
-      providerKey: status ?? "",
+      providerKey,
       itemComponent: StrabospotCheckinCard,
-      scrollBody: CardMasonry,
+      scrollBody,
       contentFooter: h(ListFooter),
       // The list is the page, so a search is a link
       syncURL: true,
@@ -466,23 +397,42 @@ export function StrabospotCheckins({
     });
   }
 
-  return h(SelectionContext.Provider, { value: selection }, [
-    h.if(toolbarLink != null || isStrabospotSynced)(
-      "div.toolbar",
-      { key: "toolbar" },
-      [
-        toolbarLink,
+  // Once linked (or while that's checked): Select checkins, then the
+  // StraboSpot logo and Linked, in a row over the list's right edge
+  // While selecting, Not synced and Resync can select everything they list
+  let selectAll = null;
+  if (status === "resync" || status === "unsent") {
+    selectAll = {
+      checked: allSelected,
+      indeterminate: selected.size > 0 && !allSelected,
+      loading: isSelectingAll,
+      onChange: toggleSelectAll,
+    };
+  }
+  let accountRow = null;
+  if (isStrabospotSynced || isCheckingLink) {
+    accountRow = h(
+      "div.account-row",
+      { key: "account" },
+      h("div.account-row-content", [
         h.if(isStrabospotSynced)(SelectionControls, {
           selectionMode,
           selectedCount: selected.size,
           resyncCount,
           isSending,
           onStart: startSelectionMode,
+          selectAll,
           onSend: handleBulkSend,
           onCancel: cancelSelectionMode,
         }),
-      ]
-    ),
+        h("div.link-control", { key: "link" }, linkControl),
+      ])
+    );
+  }
+
+  return h(SelectionContext.Provider, { value: selection }, [
+    accountRow,
+    h.if(toolbarLink != null)("div.toolbar", { key: "toolbar" }, toolbarLink),
     h(Notices, {
       key: "notices",
       photoFailedIds: shownFailedIds,
@@ -585,10 +535,6 @@ function StrabospotCheckinContent({ data }: { data: Checkin }) {
   const selection = useSelection();
   const id = data.checkin_id;
   const sent = isSent(data, selection.sentIds);
-  // Edited in Rockd after its last sync from this browser
-  const edited = sent && editedSinceSync(data, selection.syncedAt[String(id)]);
-  const photosFailed = sent && selection.photoFailures.has(id);
-  const fromStrabospot = data.origin === "Strabospot";
   const selectable = selection.selectionMode;
   const isSelected = selectable && selection.selected.has(id);
 
@@ -597,126 +543,97 @@ function StrabospotCheckinContent({ data }: { data: Checkin }) {
     onActivate = () => selection.toggle(data);
   }
 
-  // What still needs sending, if anything: an edit (the whole checkin goes
-  // again, photos included), or just the photos that failed
-  let resyncRow = null;
-  let flagTitle: string | null = null;
-  if (edited) {
-    flagTitle = "Edited since it was last in sync with StraboSpot";
-    resyncRow = {
-      label: "Edited since last sync",
-      onResync: () => selection.resyncEdited([id]),
-    };
-  } else if (photosFailed) {
-    flagTitle = "Sent to StraboSpot, but some photos didn't sync";
-    resyncRow = {
-      label: photoFailureLabel(selection.photoFailures.get(id) ?? null),
-      onResync: () => selection.resyncPhotos([id]),
-    };
-  }
-
-  // The status row's end: an amber ! when it needs resyncing, "via
-  // Strabospot" for one created there, ✓ and a link once sent from Rockd, or
-  // "Not sent".
-  const linked = selection.isSynced;
-  let flag = null;
-  if (linked && flagTitle != null) {
-    flag = h(
-      "div",
-      { key: "flag", style: photoFailedBadgeStyle, title: flagTitle },
-      h("span", { style: photoFailedBadgeMarkStyle }, "!")
-    );
-  }
-  // Nothing about StraboSpot, links included, until the account is linked
+  // Its StraboSpot mark, once linked, at the header's end: ⚠ when it needs
+  // resyncing (the Resync tab lists those), a green ✓ when it's in StraboSpot
+  // and current. Its links are on the checkin's own page.
   let status = null;
-  if (linked && fromStrabospot) {
-    status = h(StrabospotBadge, { data });
-  } else if (linked && sent) {
-    // One sent from this page has no spot_id in its row yet: the sync uses
-    // its checkin_id
-    status = h(SentStatus, { data: { ...data, spot_id: data.spot_id ?? id } });
-  } else if (linked) {
-    status = h("span.subtle", "Not sent");
-  }
-  let statusRow = null;
-  if (flag != null || status != null) {
-    statusRow = h("div.status", [
-      flag,
-      h.if(status != null)("span", { key: "status" }, status),
-    ]);
+  if (selection.isSynced && selection.needsResync(data)) {
+    status = h(SyncMark, {
+      kind: "resync",
+      title: resyncReason(data.checkin_id, selection.photoFailures),
+    });
+  } else if (selection.isSynced && sent) {
+    let title = "Sent to StraboSpot";
+    if (data.origin === "Strabospot") title = "Created in StraboSpot";
+    status = h(SyncMark, { kind: "synced", title });
   }
 
-  return h(CheckinCardBody, { data, onActivate, summary: { statusRow } }, [
-    h.if(linked && resyncRow != null && !selection.selectionMode)(ResyncRow, {
-      key: "resync",
-      ...resyncRow,
-      resyncing: selection.resyncingIds.has(id),
-    }),
-    h.if(isSelected)("div", { key: "selected", style: selectedOverlayStyle }),
-  ]);
-}
+  // The photo's "View checkin" hover, except while a click selects the card
+  let photoHover = true;
+  if (selectable) photoHover = false;
 
-/** A sent checkin's ✓, with a link to its spot in StraboSpot. A spot sent
- * from Rockd takes the checkin's id, so a checkin just sent (with no
- * `spot_id` back from Rockd yet) passes its own id. */
-function SentStatus({ data }: { data: Checkin }) {
-  return h("div.status", [
-    h(
-      "div",
-      { key: "check", style: sentBadgeStyle, title: "Sent to StraboSpot" },
-      h("span", { style: sentBadgeCheckStyle }, "✓")
-    ),
-    h(StrabospotBadge, { key: "link", data }),
-  ]);
-}
-
-function photoFailureLabel(photoIds: number[] | null) {
-  if (photoIds == null) return "Its photos didn't sync";
-  if (photoIds.length === 1) return "1 photo didn't sync";
-  return `${photoIds.length} photos didn't sync`;
-}
-
-/** A sent checkin's prompt when it needs resyncing: what's out of date, and
- * Resync */
-function ResyncRow({ label, resyncing, onResync }) {
   return h(
-    "div",
-    {
-      style: photoFailedRowStyle,
-      // A click here resyncs; it shouldn't also open or select the checkin
-      onClick: (e) => e.stopPropagation(),
-    },
-    [
-      h("span", label),
-      h(
-        Button,
-        {
-          small: true,
-          icon: "refresh",
-          loading: resyncing,
-          onClick: onResync,
-        },
-        "Resync"
-      ),
-    ]
+    CheckinCardBody,
+    { data, onActivate, summary: { status, photoHover } },
+    [h.if(isSelected)("div", { key: "selected", style: selectedOverlayStyle })]
   );
 }
 
 const StrabospotCheckinCard = createCheckinCard(StrabospotCheckinContent);
 
+/** The Resync tab's cards, under a row of their own with Resync all, which
+ * sends every checkin the tab lists (not only those loaded so far). In the
+ * list's scroll, so it lines up with the cards and scrolls away with them. */
+function ResyncScrollBody(props: any) {
+  const { isSending, selectionMode, resyncAll } = useSelection();
+  return h([
+    h("div.resync-all-row", { key: "resync-all" }, [
+      h(
+        "span.resync-all-note",
+        "Edited since their last sync, or missing photos in StraboSpot"
+      ),
+      h(
+        Button,
+        {
+          icon: "refresh",
+          intent: "warning",
+          loading: isSending,
+          disabled: selectionMode,
+          onClick: resyncAll,
+        },
+        "Resync all"
+      ),
+    ]),
+    h(CardMasonry, { key: "cards", ...props }),
+  ]);
+}
+
 /** Select checkins, or while selecting: how many, Send and Cancel */
+interface SelectAllProps {
+  checked: boolean;
+  indeterminate: boolean;
+  /** Reading the rest of the list to select it */
+  loading: boolean;
+  onChange: () => void;
+}
+
 function SelectionControls({
   selectionMode,
   selectedCount,
   resyncCount,
   isSending,
   onStart,
+  selectAll,
   onSend,
   onCancel,
+}: {
+  selectionMode: boolean;
+  selectedCount: number;
+  resyncCount: number;
+  isSending: boolean;
+  onStart: () => void;
+  /** On tabs that can select all they list */
+  selectAll: SelectAllProps | null;
+  onSend: () => void;
+  onCancel: () => void;
 }) {
   if (!selectionMode) {
     return h("div.selection", [
-      h(Button, { icon: "multi-select", onClick: onStart }, "Select checkins"),
+      h(
+        Button,
+        { key: "start", icon: "multi-select", onClick: onStart },
+        "Select checkins"
+      ),
     ]);
   }
 
@@ -725,11 +642,26 @@ function SelectionControls({
     selectedLabel += ` (${resyncCount} already sent, to update)`;
   }
 
+  let selectAllBox = null;
+  if (selectAll != null) {
+    selectAllBox = h(Checkbox, {
+      key: "all",
+      className: "select-all",
+      label: "Select all",
+      checked: selectAll.checked,
+      indeterminate: selectAll.indeterminate,
+      disabled: isSending || selectAll.loading,
+      onChange: selectAll.onChange,
+    });
+  }
+
   return h("div.selection", [
-    h("span.subtle", selectedLabel),
+    selectAllBox,
+    h("span.subtle", { key: "count" }, selectedLabel),
     h(
       Button,
       {
+        key: "send",
         intent: "primary",
         icon: "send-message",
         disabled: selectedCount === 0 || isSending,
@@ -740,7 +672,7 @@ function SelectionControls({
     ),
     h(
       Button,
-      { minimal: true, disabled: isSending, onClick: onCancel },
+      { key: "cancel", minimal: true, disabled: isSending, onClick: onCancel },
       "Cancel"
     ),
   ]);

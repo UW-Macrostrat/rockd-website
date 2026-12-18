@@ -2,13 +2,18 @@
   --data-panel-card-padding: 0
 
 .checkin-card-content
+  // The card's side padding, which the photo reaches past to run edge to edge
+  --checkin-card-padding-x: 1em
   display: flex
   flex-direction: column
-  padding: 0.75em 1em 0.6em
+  // The whole card's width, whatever is in it (the card lays it out in a row)
+  flex: 1 1 auto
+  min-width: 0
+  padding: 0.85em var(--checkin-card-padding-x) 0.75em
   // So a page can lay an outline over it
   position: relative
 
-// The summary is the link; Edit, for your own checkin, sits under it.
+// The summary is the link to the checkin's page (Details and Edit are there).
 //
 // Nested under the card so the colour actually lands: Blueprint's
 // `.bp6-dark a` is (0,1,1) and outranks a lone class, so this rule was being
@@ -17,7 +22,7 @@
 .checkin-card-content .checkin-card-link
   display: flex
   flex-direction: column
-  gap: 0.5em
+  gap: 0.65em
   color: var(--text-color)
   text-decoration: none
 
@@ -29,8 +34,8 @@
 .clickable
   cursor: pointer
 
-// The checkin's StraboSpot link, beside its organization: link-colored text
-// that opens StraboSpot, inside a card that's a link itself
+// The checkin's StraboSpot link, on its page: link-colored text that opens
+// StraboSpot
 .strabospot-link
   font-size: 0.85em
   white-space: nowrap
@@ -45,34 +50,92 @@
     outline: 2px solid var(--bp-intent-primary-rest)
     border-radius: 2px
 
-// A page's status of the checkin, under the byline: the organization's tag at
-// the left, the status at the right, wrapping onto two lines if need be
-.status-row
-  display: flex
-  flex-wrap: wrap
-  align-items: center
-  justify-content: space-between
-  gap: 0.3em 0.75em
-  min-height: 1.6em
+// A card's StraboSpot mark, at its header's end
+.sync-mark
+  flex: 0 0 auto
 
-.status-row-end
-  display: flex
+// In StraboSpot: a ✓ in the Rockd icon's green, as the Linked button
+.synced-mark
+  display: inline-flex
   align-items: center
-  gap: 0.4em
-  margin-left: auto
-  font-size: 0.85em
+  justify-content: center
+  width: 18px
+  height: 18px
+  border-radius: 999px
+  font-size: 11px
+  font-weight: 700
+  line-height: 1
+  color: #23402a
+  background: linear-gradient(180deg, #a9c6ae 0%, #93b398 100%)
+  border: 1px solid #759a7b
+
+// The post's header: avatar, name over place and date, stars when rated
+.post-header
+  display: flex
+  flex-direction: row
+  align-items: center
+  gap: 0.6em
+
+.post-byline
+  display: flex
+  flex-direction: column
+  min-width: 0
+  flex: 1 1 auto
+  line-height: 1.25
+
+.post-meta
+  font-size: 0.8em
+  color: var(--text-subtle-color)
+  overflow: hidden
+  text-overflow: ellipsis
   white-space: nowrap
 
-// Details then Edit (your own checkin's), at the card's bottom right
-.card-actions
-  display: flex
-  justify-content: flex-end
-  align-items: center
-  gap: 0.75em
-  margin-top: 0.4em
+// Edge to edge, past the card's side padding; square corners there
+.post-photo
+  display: block
+  margin: 0 calc(-1 * var(--checkin-card-padding-x, 0px))
 
-  .checkin-details
-    align-self: center
+  .checkin-photo
+    border-radius: 0
+
+// The rating (or ⚠ Unrated), organization and StraboSpot mark, at the
+// header's right; the organization gives way first when the card is narrow
+.post-header-end
+  display: flex
+  align-items: center
+  justify-content: flex-end
+  gap: 0.5em
+  flex: 0 1 auto
+  min-width: 0
+
+.post-org
+  display: flex
+  min-width: 0
+  max-width: 8em
+
+  > *
+    max-width: 100%
+
+// Likes and comments, at the right
+// The note, then the likes and comments on the same row, at its end (alone,
+// with no note); they sit on the note's last line when it wraps
+.post-caption
+  display: flex
+  align-items: flex-end
+  gap: 0.75em
+
+  .checkin-notes
+    flex: 1 1 auto
+    min-width: 0
+
+.post-footer
+  display: flex
+  flex-shrink: 0
+  margin-left: auto
+  gap: 0.75em
+  white-space: nowrap
+  font-size: 0.85em
+  color: var(--text-subtle-color)
 
 // The map pages' card: a click shows the checkin on the map. Positioned, so a
 // page can lay a badge or outline over it.
@@ -94,8 +157,8 @@
   gap: 0.6em
 
 .profile-pic
-  width: 2em
-  height: 2em
+  width: 2.25em
+  height: 2.25em
   border-radius: 50%
   flex: 0 0 auto
   object-fit: cover
@@ -143,7 +206,7 @@
   font-family: var(--main-font-family)
   // The notes field carries both title and description, and some are long.
   display: -webkit-box
-  -webkit-line-clamp: 4
+  -webkit-line-clamp: 3
   -webkit-box-orient: vertical
   overflow: hidden
 
@@ -189,39 +252,77 @@
   align-items: center
   gap: 0.25em
 
-// The photo as the way into the checkin, on the /explore pages: hovering it
-// washes the image light grey and names where it goes. The link reserves the
-// photo's own height rather than adding any, so the masonry's measurement
-// (see `.checkin-photo` above) is unaffected.
-.checkin-photo-link
+// A photo that says where it leads on hover (`PhotoHover`): a slight zoom, a
+// fade to dark at the bottom, and a white pill naming the destination. All of
+// it sits over the photo's own box, so the masonry's measurement (see
+// `.checkin-photo` above) is unaffected.
+.photo-hover
   position: relative
   display: block
+  overflow: hidden
+  border-radius: 3px
+  color: inherit
   text-decoration: none
 
   &:hover, &:focus-visible
+    color: inherit
     text-decoration: none
 
-.photo-details-overlay
+// Square, edge to edge, on the cards
+.photo-hover.post-photo
+  border-radius: 0
+
+.photo-hover-media
+  display: block
+
+  .checkin-photo
+    transition: transform 300ms ease
+
+.photo-hover-overlay
   position: absolute
   inset: 0
   display: flex
-  align-items: center
-  justify-content: center
-  gap: 0.4em
-  font-size: 0.95em
-  font-weight: 600
-  // Dark text on a light wash, so it reads over a photo of any brightness
-  color: #1c2127
-  background-color: rgba(220, 224, 229, 0.78)
+  align-items: flex-end
+  justify-content: flex-start
+  padding: 0.85em 1em
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.55) 0%, rgba(0, 0, 0, 0.18) 35%, rgba(0, 0, 0, 0) 60%)
   opacity: 0
-  transition: opacity 120ms ease-in-out
+  transition: opacity 180ms ease
   pointer-events: none
 
-.checkin-photo-link:hover .photo-details-overlay,
-.checkin-photo-link:focus-visible .photo-details-overlay
-  opacity: 1
+.photo-hover-label
+  display: inline-flex
+  align-items: center
+  gap: 0.4em
+  padding: 0.35em 0.8em
+  border-radius: 999px
+  font-size: 0.85em
+  font-weight: 600
+  letter-spacing: 0.01em
+  color: #1c2127
+  background: rgba(255, 255, 255, 0.94)
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25)
+  transform: translateY(6px)
+  transition: transform 180ms ease
 
-// No fade for anyone who has asked the system to keep motion down
+.photo-hover:hover, .photo-hover:focus-visible
+  .photo-hover-overlay
+    opacity: 1
+
+  .photo-hover-label
+    transform: translateY(0)
+
+  .checkin-photo
+    transform: scale(1.03)
+
+.photo-hover:focus-visible
+  outline: 2px solid var(--bp-intent-primary-rest)
+  outline-offset: -2px
+
+// No motion for anyone who has asked the system to keep it down
 @media (prefers-reduced-motion: reduce)
-  .photo-details-overlay
+  .photo-hover-overlay, .photo-hover-label, .photo-hover-media .checkin-photo
     transition: none
+
+  .photo-hover:hover .checkin-photo, .photo-hover:focus-visible .checkin-photo
+    transform: none

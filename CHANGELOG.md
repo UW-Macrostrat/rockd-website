@@ -3,24 +3,38 @@
 ## Unreleased
 
 - **`/dev/strabospot` is a feed page, not a map.** Your checkins are cards in
-  the `/dev/feed` grid, with search, sort and tabs for sync status (All, Not
-  synced, To Strabospot, From StraboSpot; `?status=` in the URL). Once linked,
-  the StraboSpot logo and Linked button sit under the account menu, and a
-  toolbar holds Select checkins / Send to Strabospot. Each card has a row under
-  its byline: its organization on the left, its StraboSpot status on the right
-  ("via Strabospot", ✓ View in Strabospot, or "Not sent"). Clicking a card opens
-  it; while selecting, it selects it. "via Strabospot" and "View in Strabospot"
-  link to that spot in StraboSpot (`StraboFieldDatasetDetail/?spot_id=`, which
-  StraboSpot is still adding). The tabs filter in the page from each checkin's
-  `spot_id` and `origin`: one read of your checkins per search, shared by all
-  tabs and fetched only as far as the cards shown need (50, then 100, then 200
-  per request), so switching tabs usually makes no request. Until StraboSpot is
-  linked, only Not synced lists checkins (with Link to Strabospot above it); the
-  other tabs ask you to link first, with the Link to Strabospot button.
-- **StraboSpot links on every checkin card and the checkin page**, beside the
-  organization tag: "via Strabospot" for a checkin made in StraboSpot, "View in
-  Strabospot" for one sent from Rockd. They show only on your own checkins and
-  only while this browser is linked to StraboSpot; unlinking hides them at once.
+  the `/dev/feed` grid, with search, sort and three tabs (`?status=` in the
+  URL): All, Not synced, and Resync, which lists checkins edited since their
+  last sync or with photos that didn't make it, with a Resync all row over its
+  cards that sends every one of them again. Once linked, Select checkins /
+  Send to Strabospot and, set apart, the StraboSpot logo and Linked button sit
+  in a row over the list, right-aligned with the cards. While selecting, Not
+  synced and Resync have a Select all checkbox for everything the tab lists. Clicking a card
+  opens it; while selecting, it selects it. The tabs filter in the page from
+  each checkin's `spot_id` and `origin`: one read of your checkins per search,
+  shared by all tabs and fetched only as far as the cards shown need (50, then
+  100, then 200 per request). Until StraboSpot is linked, only Not synced
+  lists checkins; the other tabs ask you to link first.
+- **Checkin cards are laid out as posts**: avatar, name, and place · date at
+  the top, with the stars (or ⚠ Unrated), the organization and, while linked
+  to StraboSpot, a green ✓ on your checkins that are in StraboSpot (⚠ on the
+  StraboSpot page when one needs resyncing) at the header's right. Then the
+  photo edge to edge, then the note as a three-line caption with the
+  like/comment counts at the end of its row. Coordinates, observation counts, Details and Edit are on the
+  checkin's own page, which the card opens. Hovering a card's photo zooms it
+  slightly, darkens its bottom edge and shows a "View checkin" pill (on
+  `/explore` the photo opens the checkin in a new tab); the checkin page's
+  photo does the same with "View photo".
+- The checkin feeds (`/dev/feed`, `/dev/strabospot`) fit narrow windows: no
+  sideways scroll, a long place or date is cut short with "…", and on a phone
+  the tabs and "Show in map" move under the search and Sort.
+- **StraboSpot links on the checkin page**, at the title row's right with the
+  organization: "via Strabospot" for a checkin made in StraboSpot, "View in
+  Strabospot" for one sent from Rockd (`StraboFieldDatasetDetail/?spot_id=`,
+  which StraboSpot is still adding). Only on your own checkins, and only while
+  this browser is linked to StraboSpot; unlinking hides them at once.
+  When the checkin needs resyncing (its card's ⚠), a Resync button beside
+  the link sends it again and shows "✓ Resynced".
 - Organizations have an **Admin approval** switch, under a new Membership
   section in the edit dialog and on `/orgs/new`. It is on by default; turned
   off, asking to join makes you a member at once, and turning it off also

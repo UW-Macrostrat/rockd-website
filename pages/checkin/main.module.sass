@@ -7,27 +7,50 @@
   gap: 1.5em
   padding-bottom: 2em
 
-// Back at the top left, close over the title
+// The title at the left; its organization and StraboSpot link at the right,
+// under the account menu. They drop under the title when the row is narrow.
 .checkin-heading
   display: flex
-  flex-direction: column
-  gap: 0.5em
+  flex-wrap: wrap
+  align-items: center
+  justify-content: space-between
+  gap: 0.5em 1.5em
 
 // The checkin's title, lifted out of the header
 .checkin-title
   margin: 0
   color: var(--text-emphasized-color)
+  flex: 1 1 20em
+  min-width: 0
 
-// The organization the checkin is shared with, and its StraboSpot link, under
-// the title. The heading stacks, so the tag would stretch to the column's
-// width without this.
+// The organization the checkin is shared with, then its StraboSpot link
 .checkin-org
   display: flex
   align-items: center
-  gap: 0.6em
+  gap: 0.75em
+  margin-left: auto
 
   &:empty
     display: none
+
+// A checkin's Resync, after its StraboSpot link, with its outcome
+.strabospot-resync
+  display: inline-flex
+  align-items: center
+  gap: 0.5em
+
+.resync-done
+  font-size: 0.9em
+  font-weight: 600
+  color: var(--bp-intent-success-rest, #238551)
+
+.resync-error
+  max-width: 18em
+  overflow: hidden
+  text-overflow: ellipsis
+  white-space: nowrap
+  font-size: 0.85em
+  color: var(--bp-intent-danger-rest, #cd4246)
 
 // The checkin's card beside its location card. The two share four rows —
 // header, description, photo/map, footer — so the map takes the photo's exact

@@ -214,17 +214,8 @@ export function Page() {
   return h("div.strabospot-page", [
     h(ContentPageHeader, {
       className: "page-header",
-      actions: h("div.header-actions", [
-        // The page's own Log out, which also unlinks StraboSpot
-        h(UserPersona, { key: "persona", onLogout: logOut }),
-        // Once linked (or while that's checked), the StraboSpot logo and
-        // Linked sit under the account; before, the list offers Link
-        h.if(isStrabospotSynced || isCheckingStrabospotSync)(
-          "div.header-link",
-          { key: "link" },
-          linkControl
-        ),
-      ]),
+      // The page's own Log out, which also unlinks StraboSpot
+      actions: h(UserPersona, { onLogout: logOut }),
     }),
     h("div.page-content", [
       // Why linking didn't work, rather than a button that just stays unlinked

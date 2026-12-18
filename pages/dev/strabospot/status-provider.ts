@@ -13,22 +13,27 @@ import {
   RowSet,
 } from "~/components/checkin-feed";
 
-/** A checkin's place in the StraboSpot sync, from its own fields: not sent
- * yet, sent from Rockd, or created in StraboSpot */
-export type SyncStatus = "unsent" | "sent" | "strabospot";
+/** The StraboSpot page's tabs past All: checkins not in StraboSpot yet, and
+ * those in it that need resyncing */
+export type SyncStatus = "unsent" | "resync";
 
-/** Which checkins each tab shows. `sentIds` are those sent from this page
- * since the list was read, whose rows still lack their `spot_id`. */
+/** What a tab's filter needs from the page: the checkins sent from it since
+ * the list was read (their rows still lack a `spot_id`), and which checkins
+ * need resyncing (edited since, or photos that didn't make it) */
+export interface SyncState {
+  sentIds: Set<number>;
+  needsResync: (checkin: Checkin) => boolean;
+}
+
+/** Which checkins each tab shows */
 function hasStatus(
   checkin: Checkin,
   status: SyncStatus | null,
-  sentIds: Set<number>
+  sync: SyncState
 ): boolean {
   if (status == null) return true;
-  if (status === "strabospot") return checkin.origin === "Strabospot";
-  const sent = checkin.spot_id != null || sentIds.has(checkin.checkin_id);
-  if (status === "sent") return sent && checkin.origin !== "Strabospot";
-  return !sent;
+  if (status === "resync") return sync.needsResync(checkin);
+  return checkin.spot_id == null && !sync.sentIds.has(checkin.checkin_id);
 }
 
 // The route's own cap. The first read is small so the first cards come
@@ -76,28 +81,41 @@ class FeedReader {
  * checkins once per search and every tab filters them, reading on only as far
  * as the windows it shows need. The readers outlive a tab change, so going
  * back to a tab, or to one whose rows were already read, makes no request.
+ *
+ * `allMatching` reads the current search to its end and gives every checkin
+ * the tab shows (the Resync tab's Select all).
  */
-export function useStatusProvider(
-  status: SyncStatus | null,
-  sentIds: Set<number>
-): typeof createCheckinProvider {
-  // Read when filtering, so a checkin sent on this page leaves Not synced at
-  // the next window or tab change without the list being read again
-  const sentIdsRef = useRef(sentIds);
-  sentIdsRef.current = sentIds;
+export function useStatusProvider(status: SyncStatus | null, sync: SyncState) {
+  // Read when filtering, so a checkin sent or resynced on this page leaves its
+  // tab at the next window without the list being read again
+  const syncRef = useRef(sync);
+  syncRef.current = sync;
   const readers = useRef(new Map<string, FeedReader>());
+  // The search the list last showed, which Select all reads
+  const lastKey = useRef<string | null>(null);
 
-  return useMemo(
+  const matches = (checkin: Checkin) =>
+    hasStatus(checkin, status, syncRef.current);
+
+  const createProvider: typeof createCheckinProvider = useMemo(
     () => (feed: FeedContext, onError?: (error: Error) => void) =>
-      createStatusProvider(readers.current, feed, onError, (checkin) =>
-        hasStatus(checkin, status, sentIdsRef.current)
-      ),
+      createStatusProvider(readers.current, lastKey, feed, onError, matches),
     [status]
   );
+
+  async function allMatching(): Promise<Checkin[]> {
+    const reader = readers.current.get(lastKey.current ?? "");
+    if (reader == null) return [];
+    await reader.readUntil(() => false);
+    return reader.rows.rows.filter(matches);
+  }
+
+  return { createProvider, allMatching };
 }
 
 function createStatusProvider(
   readers: Map<string, FeedReader>,
+  lastKey: { current: string | null },
   feed: FeedContext,
   onError: ((error: Error) => void) | undefined,
   matches: (checkin: Checkin) => boolean
@@ -114,6 +132,7 @@ function createStatusProvider(
       const params = feedQuery(feed, sorts, filters);
       if (params == null) return { rows: [], totalCount: 0 };
       const reader = readerFor(readers, params);
+      lastKey.current = queryKey(params);
 
       const matching = () => reader.rows.rows.filter(matches);
       const end = offset + limit;
@@ -136,11 +155,15 @@ function readerFor(
   readers: Map<string, FeedReader>,
   params: Record<string, string>
 ) {
-  const key = new URLSearchParams(params).toString();
+  const key = queryKey(params);
   let reader = readers.get(key);
   if (reader == null) {
     reader = new FeedReader(params);
     readers.set(key, reader);
   }
   return reader;
+}
+
+function queryKey(params: Record<string, string>) {
+  return new URLSearchParams(params).toString();
 }

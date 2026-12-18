@@ -12,6 +12,13 @@
 .feed-data-panel
   --data-panel-item-gap: 12px
 
+  // The list takes the panel's width, not its widest content's: a card's
+  // one-line "place · date" would otherwise widen it past the page (with a
+  // sideways scroll) instead of being cut short with "…". data-sheet's class
+  // names are hashed, hence the attribute match.
+  [class*="data-panel-main"]
+    min-width: 0
+
 // A page's controls at the toolbar's right end (`toolbarEnd`), standing on
 // their own (outside the search's box), in line with the cards' right edge
 .toolbar-end
@@ -28,6 +35,8 @@
 // hashed, hence the attribute match.
 .checkin-feed-panel [class*="actions-toolbar"]:has(> .toolbar-end)
   flex: 1 1 auto
+  // Fits the panel, so the search shrinks rather than the row running past it
+  min-width: 0
   max-width: none
   margin-left: 0
   margin-right: 0
@@ -47,6 +56,23 @@
 
 .checkin-feed-panel [class*="toolbar-group"]
   min-width: 0
+
+// Too narrow for search, Sort and the end controls on one line (a phone): the
+// end controls take a second line, and the list starts below both
+@container (max-width: 600px)
+  .checkin-feed-panel [class*="actions-toolbar"]:has(> .toolbar-end)
+    flex-wrap: wrap
+    row-gap: 8px
+
+  .checkin-feed-panel [class*="data-panel-toolbar"]
+    height: auto
+
+  .toolbar-end
+    flex: 1 0 100%
+    justify-content: flex-end
+
+  .checkin-feed-panel:has(.toolbar-end) .feed-data-panel
+    --data-panel-top-margin: calc(2 * 40px + 8px + 2 * 12px) !important
 
   [class*="input-group"], [class*="control-group"]
     min-width: 0
