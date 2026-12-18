@@ -9,6 +9,10 @@ import { SETTINGS } from "~/settings";
 import { HomeNav } from "../index/home-nav";
 
 const ROCKD_LOGIN_ENDPOINT = `${SETTINGS.rockdApiURL}/login`;
+const ROCKD_REGISTER_ENDPOINT = `${SETTINGS.rockdApiURL}/register`;
+
+// `/login?mode=create-account` opens the form ready to create an account
+const CREATE_ACCOUNT_MODE = "create-account";
 
 const ROCKD_AUTH_BASE = `${SETTINGS.rockdApiURL.replace(/\/$/, "")}/auth`;
 
@@ -75,34 +79,106 @@ function initialError(): string | null {
   return OAUTH_ERRORS[reason] ?? `Login failed (${reason})`;
 }
 
+function initialCreating(): boolean {
+  if (typeof window === "undefined") return false;
+  const params = new URLSearchParams(window.location.search);
+  return params.get("mode") === CREATE_ACCOUNT_MODE;
+}
+
+/** Keeps the mode in the URL, beside any `redirect_uri` */
+function saveModeToURL(creating: boolean) {
+  const url = new URL(window.location.href);
+  url.searchParams.delete("error");
+  url.searchParams.delete("mode");
+  if (creating) url.searchParams.set("mode", CREATE_ACCOUNT_MODE);
+  window.history.replaceState(window.history.state, "", url);
+}
+
+/** A field of the login form; every one is required */
+function LoginInput({ onChange, ...rest }) {
+  return s("input.login-input", {
+    ...rest,
+    required: true,
+    onChange: (e) => onChange(e.target.value),
+    style: {
+      padding: "0.7rem 0.9rem",
+      borderRadius: "8px",
+      border: "1px solid #ccc",
+      font: "inherit",
+    },
+  });
+}
+
 export function Page() {
+  const [creating, setCreating] = useState(initialCreating);
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [reenteredPassword, setReenteredPassword] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(initialError);
+
+  let endpoint = ROCKD_LOGIN_ENDPOINT;
+  let request: Record<string, string> = { email, password };
+  let labels = {
+    submit: "Login",
+    icon: "log-in",
+    password: "Password",
+    passwordAutoComplete: "current-password",
+    failed: "Login failed",
+    prompt: "New to Rockd?",
+    toggle: "Create an account",
+  };
+  if (creating) {
+    endpoint = ROCKD_REGISTER_ENDPOINT;
+    request = {
+      first_name: firstName,
+      last_name: lastName,
+      email,
+      password,
+      reentered_password: reenteredPassword,
+    };
+    labels = {
+      submit: "Create account",
+      icon: "new-person",
+      password: "Password (8 or more characters)",
+      passwordAutoComplete: "new-password",
+      failed: "Couldn't create the account",
+      prompt: "Already have an account?",
+      toggle: "Login",
+    };
+  }
+
+  function toggleMode() {
+    setError(null);
+    setReenteredPassword("");
+    setCreating(!creating);
+    saveModeToURL(!creating);
+  }
 
   async function handleSubmit(e?: Event) {
     e?.preventDefault?.();
     setError(null);
+    setSubmitting(true);
 
     try {
-      const res = await fetch(ROCKD_LOGIN_ENDPOINT, {
+      const res = await fetch(endpoint, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Accept: "*/*",
         },
-        body: JSON.stringify({
-          email,
-          password,
-        }),
+        body: JSON.stringify(request),
       });
 
       const body = await res.json();
 
       if (!res.ok) {
-        throw new Error(JSON.stringify(body, null, 2));
+        throw new Error(body?.error?.message ?? JSON.stringify(body, null, 2));
       }
 
+      // A new account comes back signed in, in the same shape as a login
       saveRockdAuth(body);
       const redirectURI = new URLSearchParams(window.location.search).get(
         "redirect_uri"
@@ -117,8 +193,9 @@ export function Page() {
       }
       window.location.href = "/explore/mine";
     } catch (err: any) {
-      setError(err?.message ?? "Login failed");
+      setError(err?.message ?? labels.failed);
     } finally {
+      setSubmitting(false);
     }
   }
 
@@ -168,30 +245,43 @@ export function Page() {
                   },
                 },
                 [
-                  s("input.login-input", {
+                  h.if(creating)(LoginInput, {
+                    key: "first-name",
+                    value: firstName,
+                    onChange: setFirstName,
+                    placeholder: "First name",
+                    autoComplete: "given-name",
+                  }),
+                  h.if(creating)(LoginInput, {
+                    key: "last-name",
+                    value: lastName,
+                    onChange: setLastName,
+                    placeholder: "Last name",
+                    autoComplete: "family-name",
+                  }),
+                  h(LoginInput, {
+                    key: "email",
                     type: "email",
                     value: email,
-                    onChange: (e) => setEmail(e.target.value),
+                    onChange: setEmail,
                     placeholder: "Email",
-                    style: {
-                      padding: "0.7rem 0.9rem",
-                      borderRadius: "8px",
-                      border: "1px solid #ccc",
-                      font: "inherit",
-                    },
+                    autoComplete: "email",
                   }),
-
-                  s("input.login-input", {
+                  h(LoginInput, {
+                    key: "password",
                     type: "password",
                     value: password,
-                    onChange: (e) => setPassword(e.target.value),
-                    placeholder: "Password",
-                    style: {
-                      padding: "0.7rem 0.9rem",
-                      borderRadius: "8px",
-                      border: "1px solid #ccc",
-                      font: "inherit",
-                    },
+                    onChange: setPassword,
+                    placeholder: labels.password,
+                    autoComplete: labels.passwordAutoComplete,
+                  }),
+                  h.if(creating)(LoginInput, {
+                    key: "reentered-password",
+                    type: "password",
+                    value: reenteredPassword,
+                    onChange: setReenteredPassword,
+                    placeholder: "Confirm password",
+                    autoComplete: "new-password",
                   }),
 
                   // The header's Login link with a thin border fitted around
@@ -201,7 +291,8 @@ export function Page() {
                     {
                       type: "submit",
                       className: "login-button",
-                      icon: "log-in",
+                      icon: labels.icon,
+                      loading: submitting,
                       minimal: true,
                       style: {
                         alignSelf: "center",
@@ -214,8 +305,18 @@ export function Page() {
                         fontWeight: 600,
                       },
                     },
-                    "Login"
+                    labels.submit
                   ),
+
+                  h("div", { style: { textAlign: "center" } }, [
+                    labels.prompt,
+                    " ",
+                    s(
+                      "button.mode-toggle",
+                      { type: "button", onClick: toggleMode },
+                      labels.toggle
+                    ),
+                  ]),
 
                   h(
                     "div",
@@ -262,7 +363,7 @@ export function Page() {
 
                   h.if(error != null)(
                     Callout,
-                    { intent: "danger", title: "Login failed" },
+                    { intent: "danger", title: labels.failed },
                     error
                   ),
                 ]
