@@ -18,6 +18,11 @@ export default {
     "scripts",
   ],
   clientRouting: true,
+  // The policies moved under /docs; the apps and old links still use these
+  redirects: {
+    "/terms": "/docs/terms",
+    "/privacy": "/docs/privacy",
+  },
   meta: {
     scripts: {
       env: {

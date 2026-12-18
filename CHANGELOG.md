@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **`/docs`**: a docs index linking the guides and policies. Terms and
+  Privacy moved to `/docs/terms` and `/docs/privacy` (the old URLs redirect),
+  and the footer's About column gains a Docs link.
+- **Organizations guide** (`/docs/organizations`, development only, like the
+  organizations pages): finding, joining, sharing checkins, creating, reviewing
+  join requests, editing, admin approval, removing members, leaving and
+  deleting, with screenshots and short animations of each step.
+- **StraboSpot guide at `/docs/strabospot`** (development deployment, listed
+  under Guides on `/docs`): linking an account, the page's tabs, sending,
+  what the ✓ and ⚠ marks mean, the checkin page's StraboSpot links, editing
+  and resyncing (one checkin or all), rating checkins that arrive unrated
+  from StraboSpot, photos that didn't sync, unlinking and an FAQ, with
+  screenshots and animations of fictional data.
 - **`/dev/strabospot` is a feed page, not a map.** Your checkins are cards in
   the `/dev/feed` grid, with search, sort and three tabs (`?status=` in the
   URL): All, Not synced, and Resync, which lists checkins edited since their

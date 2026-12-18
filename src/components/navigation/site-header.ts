@@ -15,6 +15,7 @@ export type SitePageHeaderProps = Omit<PageHeaderProps, "logo" | "breadcrumbs">;
  * section gains child pages. */
 export const siteSections: Record<string, string> = {
   "/orgs": "Organizations",
+  "/docs": "Docs",
   "/dev": "Development",
   "/dev/create-edit-checkin": "Edit checkins",
 };

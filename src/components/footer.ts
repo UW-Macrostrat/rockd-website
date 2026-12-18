@@ -21,8 +21,9 @@ export const exploreNavItems: NavLinkItem[] = [
 ];
 
 export const aboutNavItems: NavLinkItem[] = [
-  { href: "/terms", text: "Terms and Conditions", icon: "manual" },
-  { href: "/privacy", text: "Privacy", icon: "lock" },
+  { href: "/docs", text: "Docs", icon: "book" },
+  { href: "/docs/terms", text: "Terms and Conditions", icon: "manual" },
+  { href: "/docs/privacy", text: "Privacy", icon: "lock" },
   {
     href: "https://itunes.apple.com/us/app/id1153056624",
     text: "iOS app",
