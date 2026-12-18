@@ -80,6 +80,12 @@ export interface CheckinFeedPanelProps {
   /** A page's own controls at the toolbar's right end, past the search and
    * Sort (the `/dev/feed` tabs) */
   toolbarEnd?: ReactNode;
+  /** A page's own source of rows for the feed, in place of the route's
+   * window-per-request provider */
+  createProvider?: typeof createCheckinProvider;
+  /** Anything else that provider depends on (a page's tab); a change reloads
+   * the list */
+  providerKey?: string;
 }
 
 export function CheckinFeedPanel({
@@ -91,12 +97,14 @@ export function CheckinFeedPanel({
   pageSize = PAGE_SIZE,
   className,
   toolbarEnd,
+  createProvider = createCheckinProvider,
+  providerKey = "",
 }: CheckinFeedPanelProps) {
   const { feedType, center, personId, token, bounds, orgId } = feed;
   const [error, setError] = useState<Error | null>(null);
   const provider = useMemo(
     () =>
-      createCheckinProvider(
+      createProvider(
         {
           feedType,
           center,
@@ -115,6 +123,8 @@ export function CheckinFeedPanel({
       token,
       boundsKey(bounds),
       orgId,
+      createProvider,
+      providerKey,
     ]
   );
 
@@ -122,7 +132,7 @@ export function CheckinFeedPanel({
   // a provider swap — so the provider's own inputs have to be announced here.
   const refreshToken = `${feedType}:${center?.lng ?? ""},${center?.lat ?? ""}:${
     personId ?? ""
-  }:${boundsKey(bounds)}:${orgId ?? ""}`;
+  }:${boundsKey(bounds)}:${orgId ?? ""}:${providerKey}`;
 
   // A linked view (`?q=…&sort=…`) is applied when the store is created, so the
   // first request is the right one rather than an unfiltered one immediately

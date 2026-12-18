@@ -184,11 +184,11 @@ export class CheckinRequestError extends Error {
 }
 
 /** One window of rows, straight from the route's own `?limit=`/`?offset=`. */
-async function fetchWindow(
+export async function fetchWindow(
   params: Record<string, string>,
   offset: number,
   limit: number,
-  signal: AbortSignal
+  signal?: AbortSignal
 ): Promise<Checkin[]> {
   const query = new URLSearchParams({
     ...params,
@@ -228,30 +228,8 @@ export function createCheckinProvider(
       filters,
       signal,
     }: FetchDataParams): Promise<FetchDataResult<Checkin>> {
-      // `mine` with nobody signed in would otherwise fetch the whole public
-      // feed — the route treats an absent `person_id` as "no filter".
-      if (feed.feedType === "mine" && feed.personId == null) {
-        return { rows: [], totalCount: 0 };
-      }
-
-      const filtered = filterParams(filters);
-      // The route refuses org_id and person_id together — a member sees other
-      // members regardless of profile privacy, which contradicts the rule
-      // person_id applies — and answers 400. So the Person filter steps aside
-      // on this feed rather than breaking the request outright.
-      if (feed.feedType === "orgs") delete filtered.person_id;
-
-      let region = feed;
-      if (REGION_INCOMPATIBLE_PARAMS.some((p) => filtered[p] != null)) {
-        region = { ...feed, bounds: null };
-      }
-      // The feed's own params go last, so a search can narrow a feed but never
-      // widen it: a `mine` feed's `person_id` outranks a Person filter's
-      const params = {
-        ...orderParams(feed, sorts),
-        ...filtered,
-        ...feedParams(region),
-      };
+      const params = feedQuery(feed, sorts, filters);
+      if (params == null) return { rows: [], totalCount: 0 };
 
       // One request per window: the panel's window maps directly onto the
       // route's own `?limit=`/`?offset=`.
@@ -308,10 +286,41 @@ export function createCheckinProvider(
   };
 }
 
+/** The route's query for a feed with a view's sorts and filters, less the
+ * window (`limit`/`offset`); null when the feed has nothing to fetch. */
+export function feedQuery(
+  feed: FeedContext,
+  sorts: FetchDataParams["sorts"],
+  filters: FetchDataFilter[]
+): Record<string, string> | null {
+  // `mine` with nobody signed in would otherwise fetch the whole public
+  // feed — the route treats an absent `person_id` as "no filter".
+  if (feed.feedType === "mine" && feed.personId == null) return null;
+
+  const filtered = filterParams(filters);
+  // The route refuses org_id and person_id together — a member sees other
+  // members regardless of profile privacy, which contradicts the rule
+  // person_id applies — and answers 400. So the Person filter steps aside
+  // on this feed rather than breaking the request outright.
+  if (feed.feedType === "orgs") delete filtered.person_id;
+
+  let region = feed;
+  if (REGION_INCOMPATIBLE_PARAMS.some((p) => filtered[p] != null)) {
+    region = { ...feed, bounds: null };
+  }
+  // The feed's own params go last, so a search can narrow a feed but never
+  // widen it: a `mine` feed's `person_id` outranks a Person filter's
+  return {
+    ...orderParams(feed, sorts),
+    ...filtered,
+    ...feedParams(region),
+  };
+}
+
 /** Accumulates rows in order, dropping repeats. Page boundaries shift when a
  * checkin is added mid-scroll, so the same row can arrive twice; rendering it
  * twice would also collide React keys. */
-class RowSet {
+export class RowSet {
   readonly rows: Checkin[] = [];
   private readonly seen = new Set<number>();
 

@@ -8,6 +8,11 @@ import { type ReactNode, useState } from "react";
 import { Icon, Tag } from "@blueprintjs/core";
 import { LngLatCoords } from "@macrostrat/data-components";
 import { getProfilePicUrl } from "~/components";
+import { useRockdAuth } from "~/components/auth/rockd-auth";
+import {
+  getStrabospotSpotURL,
+  useStrabospotLinked,
+} from "~/components/auth/strabospot-link";
 import hyper from "@macrostrat/hyper";
 import styles from "./checkin-card.module.sass";
 import type { Checkin } from "./checkin-provider";
@@ -61,6 +66,52 @@ export function organizationBadge(data: {
 }): ReactNode {
   if (data.org_name == null) return null;
   return h(Tag, { key: "org", minimal: true, icon: "people" }, data.org_name);
+}
+
+/** A link to the checkin's spot in StraboSpot, beside its organization: "via
+ * Strabospot" for one made there, "View in Strabospot" for one sent from
+ * Rockd. Only on your own checkins, and only while this browser is linked to
+ * StraboSpot (the login is the one /dev/strabospot makes); otherwise nothing.
+ *
+ * Not an anchor: most cards are one link already, and links can't nest. It
+ * opens StraboSpot in a new tab without opening the card. */
+export function StrabospotBadge({
+  data,
+}: {
+  data: Pick<Checkin, "person_id" | "spot_id" | "origin">;
+}) {
+  const linked = useStrabospotLinked();
+  const { personId } = useRockdAuth();
+  if (!linked || data.spot_id == null) return null;
+  if (personId == null || data.person_id !== personId) return null;
+
+  let label = "View in Strabospot";
+  let title = "Sent to StraboSpot";
+  if (data.origin === "Strabospot") {
+    label = "via Strabospot";
+    title = "Created in StraboSpot";
+  }
+  const url = getStrabospotSpotURL(data.spot_id);
+  function open(event: { preventDefault(): void; stopPropagation(): void }) {
+    event.preventDefault();
+    event.stopPropagation();
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+
+  return h(
+    "span.strabospot-link",
+    {
+      key: "strabospot",
+      role: "link",
+      tabIndex: 0,
+      title,
+      onClick: open,
+      onKeyDown: (event) => {
+        if (event.key === "Enter") open(event);
+      },
+    },
+    label
+  );
 }
 
 export function Rating({ value }: { value?: number | null }) {

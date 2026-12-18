@@ -6,6 +6,7 @@ import {
   CheckinFooter,
   organizationBadge,
   PersonByline,
+  StrabospotBadge,
   Rating,
   ReservedImage,
 } from "~/components/checkin-feed/checkin-card-parts";
@@ -45,11 +46,12 @@ export function Checkins({ checkin, comments }) {
         h("h1.checkin-title", h(TruncatedText, { text: title })),
         // The organization sits under the title here rather than in the card
         // beside the rating: this page has the room, and on a page about one
-        // checkin it reads as part of what the checkin is.
-        h.if(checkin.org_name != null)(
-          "div.checkin-org",
-          organizationBadge(checkin)
-        ),
+        // checkin it reads as part of what the checkin is. Its StraboSpot
+        // link, when it has one, sits beside it.
+        h("div.checkin-org", [
+          organizationBadge(checkin),
+          h(StrabospotBadge, { key: "strabospot", data: checkin }),
+        ]),
       ]),
       // The two cards share rows, so the map matches the photo's size and place
       h("div.checkin-overview", [
