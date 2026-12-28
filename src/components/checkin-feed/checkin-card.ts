@@ -17,6 +17,7 @@ import {
 import { getImageUrl, getProfilePicUrl } from "~/components";
 import hyper from "@macrostrat/hyper";
 import type { ReactNode } from "react";
+import { checkinPath } from "~/checkin-links";
 import styles from "./checkin-card.module.sass";
 import type { Checkin } from "./checkin-provider";
 import {
@@ -62,7 +63,7 @@ export function CheckinCardBody({
 }: CheckinCardBodyProps) {
   let content = h(
     "a.checkin-card-link",
-    { href: `/checkin/${data.checkin_id}` },
+    { href: checkinPath(data) },
     checkinSummary(data, null, summary)
   );
   if (onActivate != null) {

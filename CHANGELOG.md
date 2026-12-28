@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Checkin links and pages use the checkin's UUID (`/checkin/<uuid>`); integer
+  paths redirect to it, and still work against an API that returns no UUID.
 - **`/docs`**: a docs index linking the guides and policies. Terms and
   Privacy moved to `/docs/terms` and `/docs/privacy` (the old URLs redirect),
   and the footer's About column gains a Docs link.
