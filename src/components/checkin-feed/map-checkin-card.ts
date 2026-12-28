@@ -9,6 +9,7 @@ import { createDataCard, type ItemComponentProps } from "@macrostrat/data-sheet"
 import { useMapRef } from "@macrostrat/mapbox-react";
 import hyper from "@macrostrat/hyper";
 import type { ReactNode } from "react";
+import { checkinPath } from "~/checkin-links";
 import styles from "./checkin-card.module.sass";
 import { checkinSummary } from "./checkin-card";
 import type { Checkin } from "./checkin-provider";
@@ -53,7 +54,7 @@ export function MapCheckinCardBody({
   // photo to carry it; otherwise the link under the card stays.
   const onPhoto = detailsOnPhoto && data.photo != null;
   let photoHref: string | null = null;
-  if (onPhoto) photoHref = `/checkin/${data.checkin_id}`;
+  if (onPhoto) photoHref = checkinPath(data);
   const detailsLink = !onPhoto;
 
   return h(
@@ -74,7 +75,7 @@ export function MapCheckinCardBody({
       h.if(detailsLink)(
         "a.checkin-details",
         {
-          href: `/checkin/${data.checkin_id}`,
+          href: checkinPath(data),
           // A new tab, so the map keeps its place
           target: "_blank",
           onClick: (e) => e.stopPropagation(),

@@ -10,6 +10,7 @@
  * four states — signed out, no row, requested-and-waiting, and in — rather
  * than being a toggle.
  */
+import { checkinPath } from "~/checkin-links";
 import {
   Alert,
   AnchorButton,
@@ -778,7 +779,7 @@ function useOrganizationCheckins(
 function PreviewCard({ checkin }: { checkin: Checkin }) {
   return h(
     "a.preview-card",
-    { href: `/checkin/${checkin.checkin_id}` },
+    { href: checkinPath(checkin) },
     checkinSummary(checkin)
   );
 }

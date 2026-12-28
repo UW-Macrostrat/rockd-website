@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { navigate } from "vike/client/router";
 import { useData } from "vike-react/useData";
 import { usePageContext } from "vike-react/usePageContext";
+import { checkinPath } from "~/checkin-links";
 import { getImageUrl, TruncatedText } from "~/components";
 import {
   CheckinFooter,
@@ -55,7 +56,7 @@ export function Page() {
       h(
         AnchorButton,
         {
-          href: `/checkin/${checkin.checkin_id}`,
+          href: checkinPath(checkin),
           icon: "arrow-left",
           minimal: true,
           className: "checkin-link",

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Checkin links and pages use the checkin's short id (`/checkin/7k3m9x2p`);
+  integer and UUID paths redirect to it, and integers still work against an
+  API that returns no short id.
 - **`/docs`**: a docs index linking the guides and policies. Terms and
   Privacy moved to `/docs/terms` and `/docs/privacy` (the old URLs redirect),
   and the footer's About column gains a Docs link.
