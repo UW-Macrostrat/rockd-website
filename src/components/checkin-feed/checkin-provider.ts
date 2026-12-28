@@ -71,6 +71,7 @@ export interface CheckinBounds {
 /** One checkin as the route returns it (the fields this feed reads). */
 export interface Checkin {
   checkin_id: number;
+  short_id?: string;
   uuid?: string;
   person_id: number;
   first_name: string;

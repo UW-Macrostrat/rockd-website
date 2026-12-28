@@ -1,6 +1,11 @@
 import { redirect, render } from "vike/abort";
 import fetch from "cross-fetch";
-import { checkinPath, isUuid } from "~/checkin-links";
+import {
+  checkinPath,
+  isLegacyId,
+  isShortId,
+  isUuid,
+} from "~/checkin-links";
 import { rockdApiURL } from "~/settings";
 
 async function fetchRows(route: string) {
@@ -17,8 +22,7 @@ async function fetchRows(route: string) {
 
 export async function data(pageContext) {
   const id = pageContext.urlParsed.pathname.split("/")[2];
-  const isLegacyId = /^\d+$/.test(id);
-  if (!isLegacyId && !isUuid(id)) {
+  if (!isLegacyId(id) && !isShortId(id) && !isUuid(id)) {
     throw render(404, "Checkin not found.");
   }
 
@@ -26,9 +30,10 @@ export async function data(pageContext) {
   if (checkin == null) {
     throw render(404, "Checkin not found.");
   }
-  // Integer links predate uuids; send them to the address that can't be counted.
-  if (isLegacyId && checkin.uuid != null) {
-    throw redirect(checkinPath(checkin), 301);
+  // Integer and uuid links, and short ids typed in another case, go to one address.
+  const canonical = checkinPath(checkin);
+  if (checkin.short_id != null && canonical !== `/checkin/${id}`) {
+    throw redirect(canonical, 301);
   }
 
   const comments = await fetchRows(
